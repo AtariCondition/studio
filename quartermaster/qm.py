@@ -703,6 +703,8 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     li.staged .act{display:none}
     li.staged input.note{display:none}
     li.staged .t{opacity:.65}
+    .worklink{background:none;border:none;padding:0;margin:0;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
+    .worklink:hover{color:var(--purple);text-decoration:underline}
     .stg-label{font-size:11.5px;font-weight:600;color:var(--amber)}
     li.staged.done .stg-label{color:var(--green)}
     li.staged.remove .stg-label{color:var(--red)}
@@ -755,8 +757,10 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                 optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
                 notes = s.get("notes", "")
                 noteline = f"<div class=\"res\">note: {esc(notes)}</div>" if notes else ""
+                wb = ('<button class="worklink" onclick="workOn(\'' + jss(sid) + '\')" '
+                      'title="Prep this step: refocus context, then send a primed brief">' + esc(s['title']) + '</button>')
                 out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"id\">{esc(sid)}</span>"
-                           f"<span class=\"t\">{esc(s['title'])}{optb}"
+                           f"<span class=\"t\">{wb}{optb}"
                            f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>{noteline}"
                            f"<div class=\"hint\">{esc(hint)}</div></span>"
                            f"<input class=\"note\" id=\"note-{esc(sid)}\" placeholder=\"note (optional)\" maxlength=\"280\">"
@@ -769,8 +773,20 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
             out.append("<ul>")
             for s in locked:
                 optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
+                wb = ('<button class="worklink" onclick="workOn(\'' + jss(s['id']) + '\')" '
+                      'title="Prep this step: refocus context, then send a primed brief">' + esc(s['title']) + '</button>')
                 out.append(f"<li class=\"row locked\"><span class=\"id\">{esc(s['id'])}</span>"
-                           f"<span class=\"t\">{esc(s['title'])}{optb}"
+                           f"<span class=\"t\">{wb}{optb}"
+                           f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
+                           f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span></li>")
+            out.append("</ul>")
+        if locked:
+            out.append("<ul>")
+            for s in locked:
+                optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
+                out.append(f"<li class=\"row locked\"><span class=\"id\">{esc(s['id'])}</span>"
+                           f"<span class=\"t\"><button class=\"worklink\" onclick=\"workOn('{jss(s['id'])}')\" "
+                           f"title=\"Prep this step: asks for a context refocus, then sends a primed brief\">{esc(s['title'])}</button>{optb}"
                            f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
                            f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span></li>")
             out.append("</ul>")
@@ -860,6 +876,22 @@ function undraft(sid){
   clearOpsFor(sid);
   say('');
   syncAll();
+}
+async function workOn(sid){
+  if (!window.hermes || typeof window.hermes.send !== 'function'){
+    say('Chat bridge unavailable here — open the board through a chat preview.'); barState(); return;
+  }
+  const focus = 'QM step ' + sid + ' at ' + ROOT;
+  const sends = ['/compress ' + focus, 'QM: work ' + sid + ' (root=' + ROOT + ')'];
+  for (let i = 0; i < sends.length; i++){
+    try {
+      const res = await window.hermes.send(sends[i]);
+      if (!res || !res.ok){ say('Bridge refused (' + JSON.stringify((res && res.error) || 'undelivered') + ').'); barState(); return; }
+    } catch (e){ say('Bridge error: ' + e); barState(); return; }
+    await new Promise(r => setTimeout(r, 1300));
+  }
+  say('Asked to refocus this chat on ' + sid + ' and prep the brief — answer follows in chat.');
+  barState();
 }
 function discardDraft(){
   OPS.clear();

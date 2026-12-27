@@ -1,5 +1,10 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.8 (2026-12-27)
+- Step titles are clickable ("work on this step"): inline stopgap sends `/compress QM step <id> at <root>`
+  (refocus this chat's context on the step) then `QM: work <step> (root=…)`; Hermes replies with a primed
+  brief for a new chat. Real open-new-chat lives in studio.lucasai.fyi (issue #7).
+
 ## Unreleased — v0.1.7 (2026-12-27)
 - Chat board condensed: only phases with actionable steps are expanded (plus "Needs you" when non-empty);
   fully-locked/completed phases, done/removed groups and Stalls start collapsed. Full view moves to the
