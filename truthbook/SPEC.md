@@ -25,7 +25,7 @@ they build prompts, choose poses, enforce bans). Same book, two faces: the direc
 2. **Story-world canon** (facts, machine-readable, checkable) — era (e.g. 1997 Southern California), vehicle
    condition (sun-faded, dusty, minor rust, no modern models), technology level, signage, palette, period/
    class markers, banned imagery. Anchored on established production-bible models; the AI-instruction level
-   is new.
+   is new. Includes **relative size & scale** (see §3a).
 3. **Department rules / "hats"** — props, lighting, costume, casting/actors, continuity, motion, audio,
    editing; the per-department knowledge an agent wears while working that step.
 4. **Agent & worker rules** (see §5) — back-end operating rules and prompt discipline: model profiles,
@@ -39,6 +39,21 @@ they build prompts, choose poses, enforce bans). Same book, two faces: the direc
 8. **Enforcement by construction** — `compile prompt` assembles a generation prompt from a truthbook rule
    slice + referenced ARK asset record + shot brief + recipe, and lints it (contradictions like "Tesla" vs
    era 1997; forbidden terms like "music" in a shot prompt).
+
+## 3a. Relative size & scale (video models lose it)
+
+Video/image models drift on scale between shots — a doorway bigger than a person, a car the size of a toy,
+a prop changing size across frames. The book therefore carries **scale anchors** for anything that repeats:
+- *People:* height (or height range), build, and relative heights (e.g. "Jill 5'7" — a head taller than
+  Megan").
+- *Objects & props:* real-world size in units and/or a comparison ("folding chair seat at knee height",
+  "sedan 4.6 m long", "fridge chest-high to Jill").
+- *Vehicles & places:* class + typical dimensions; door/ceiling/street proportions; landmark scale cues.
+- *Scene-level:* who/what shares a frame and how they compare in that shot.
+Stored as structured canon facts with IDs (values, units, comparison, optional reference), so prompt
+compilation can insert the anchors the shot needs and lint can flag contradictions. **How verbose this needs
+to be is TBD:** start minimal (people, recurring props, vehicles/locations) and let observed failures grow
+the anchor list. Model profiles separately record known scale pitfalls.
 
 ## 4. Intake (first step of every new project)
 
