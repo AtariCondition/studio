@@ -1,18 +1,24 @@
 # TRUTHBOOK — specification
 
-Status: **draft v0.1** (not built). Working name; earlier alias "HOUSE RULES" / "production bible".
+Status: **draft v0.2** (concept agreed 2026-12-27; not built). Working name; earlier alias "HOUSE RULES" / "production bible".
 Owns: how we do things on this project — project soul, world canon, department rules, references with
-metadata, and the instructions the AI executes to the generative models.
+metadata, the instructions agents/workers execute to the generative models, and the intake → breakdown path.
 Does NOT own: file structure/hygiene (ARK) or the production plan/progress (QM). Assets and deliverables live
 in ARK; the book links/references them (e.g. by ARK productRef pins).
 
 ## 1. Purpose
 
 Keep the story world and everyone on set (props, lighting, costume design, actors, continuity) grounded in
-who/what/when/why/how, and give agents the rules they must follow when turning the director's unstructured
-pitches into prompts for generative models. "It's in the book."
+who/what/when/why/how, and give agents and workers the rules they must follow when turning the director's
+unstructured pitches into prompts for generative models. "It's in the book."
 
-## 2. Components
+## 2. Two registers: what the director sees vs what the crew runs on
+
+TRUTHBOOK is both the **director-facing book** (the thing Jay reads, fills in and signs off: soul, canon,
+intake, breakdown batches, the board) and the **crew rulebook** (the back-end rules agents/workers obey when
+they build prompts, choose poses, enforce bans). Same book, two faces: the director approves; the crew executes.
+
+## 3. Components
 
 1. **Project soul** (prose) — what the project is, tone, references, what it must feel like / never feel
    like. Written in Jay's voice (kickoff interview may draft it).
@@ -20,26 +26,72 @@ pitches into prompts for generative models. "It's in the book."
    condition (sun-faded, dusty, minor rust, no modern models), technology level, signage, palette, period/
    class markers, banned imagery. Anchored on established production-bible models; the AI-instruction level
    is new.
-3. **Department rules** — props, lighting, costume, casting/actors, continuity conventions; **prompt
-   discipline**: recipes/templates with slots, forbidden terms per step (e.g. motion: music/score/soundtrack/
-   song), global negatives, per-model conventions, caps (one physical prop beat per clip), no text in image,
-   lip-sync rules.
-4. **References with metadata** — project-level references: links/pins to ARK products (productRef), external
+3. **Department rules / "hats"** — props, lighting, costume, casting/actors, continuity, motion, audio,
+   editing; the per-department knowledge an agent wears while working that step.
+4. **Agent & worker rules** (see §5) — back-end operating rules and prompt discipline: model profiles,
+   per-step forbidden terms, pose/staging guidance, caps, recipes.
+5. **References with metadata** — project-level references: links/pins to ARK products (productRef), external
    style refs, what each governs, provenance/authority. Actual files stay in ARK.
-5. **Intake → canon loop** — kickoff interview drafts the book; hard facts get small forms; free-prose
-   pitches become proposal cards ("I read this as era 1997, condition X — approve?"); only Jay's approval
-   makes canon; agents write proposals, never canon; rejected proposals stay rejected.
-6. **Enforcement by construction** — `compile prompt` assembles a generation prompt from a truthbook rule
+6. **Intake → canon loop** — kickoff interview drafts the book; hard facts get small forms; free-prose
+   pitches become proposal cards; only Jay's approval makes canon; agents write proposals, never canon;
+   rejected proposals stay rejected.
+7. **Breakdown → QM expansion** (see §6).
+8. **Enforcement by construction** — `compile prompt` assembles a generation prompt from a truthbook rule
    slice + referenced ARK asset record + shot brief + recipe, and lints it (contradictions like "Tesla" vs
    era 1997; forbidden terms like "music" in a shot prompt).
 
-## 3. Out of scope / boundaries
+## 4. Intake (first step of every new project)
+
+1. **Kickoff / pitch meeting** — concept, major beats/acts; who, what, when, where, why, how. Stored as raw
+   notes plus drafted soul + first canon proposals.
+2. **Intake questionnaire** — generated from the kickoff: hard-fact questions (characters, scenes, locations,
+   props, wardrobe, era, palette, banned imagery, tone callbacks). **Stored as markdown/YAML in the project
+   tree (ARK-owned, git-diffable, agent-parseable), self-hosted — not Google Forms.** Filled in chat/CLI
+   now; studio.lucasai.fyi renders the same file as a form later.
+3. Answers feed canon proposals; director approval makes canon (versioned, dated, note).
+
+## 5. Agent & worker rules (back-end)
+
+Rules are versioned records with: `id`, `statement`, `rationale`, `scope`, `enforcement`, `status`
+(proposed → canon → retired), `source` (run/asset/lesson), `evidence`, dates.
+
+- **Scopes / layering:** studio-wide house rules (all projects) → model profiles (per model/provider: known
+  quirks, prompt syntax, what confuses it) → department/step rules (props, lighting, character sheets,
+  motion…) → project overrides (this film's canon). `compile prompt` applies the layers in order and the
+  lint checks the result.
+- **Enforcement kinds:**
+  - `forbid_terms`: e.g. motion/video prompts never contain music/score/soundtrack/song; no text in image.
+  - `needs`/`caps`: one physical prop beat per clip; max N characters per frame.
+  - `recipe`: slot template (prompt skeleton) per step/model; model-specific prompt optimization lives here.
+  - `pose` / `staging`: "for <model>, choose poses that won't confuse it" (e.g. crossed arms, hands near
+    face, profile-only turns) — guidance the agent checks when writing the prompt or picking a keyframe.
+  - `must` / `prefer` notes the agent must respect when drafting prompts.
+- **Model specificity is first-class:** each model has a profile (prompt style, negative syntax, limits,
+  pose/staging pitfalls, audio behaviour). Prompt recipes are keyed by model + step.
+- **Emergent rules:** agents/workers propose rules from experience — e.g. after a failed clip, a proposal
+  "for <model> avoid <X>: observed on <asset>, <evidence>". Proposals are reviewed; approval makes a new
+  version. Rejected stays rejected. The director sees proposals in the book; routine rules are backstage.
+- **Prompt provenance:** every prompt sent to a model records the truthbook rule versions + model profile
+  version used, so changing a rule is deliberate and old outputs stay reproducible.
+
+## 6. Breakdown → plan expansion (QM + ARK)
+
+After the script is approved, a **breakdown pass** turns prose into structured production facts:
+- "Jill is going to her sister Megan's house" → characters `jill`, `megan`; location `megans-house`; scene
+  `s01`; props/wardrobe questions; TRUTHBOOK entries seeded (descriptions, relationships).
+- ARK gets asset records/placeholders; QM gets steps with `needs` edges so the board shows the dependencies
+  (asset:jill:sheet, asset:megan:sheet, location:megans-house:design → shot:s01/s01:visual).
+- **Batch proposals:** the breakdown output lands as a reviewable batch (what was inferred, what is new,
+  what changed) — approved together, then QM expands and ARK placeholders are created. No silent plan growth;
+  further passes as the project moves (new scene → new batch).
+
+## 7. Out of scope / boundaries
 
 - No file naming/hygiene rules (ARK owns them).
 - No steps/scheduling/progress tracking (QM owns it; the book only reports approval status that QM gates on).
 - No asset bytes or deliverables (ARK owns them; the book links by productRef + sha256).
 
-## 4. Maintenance (ADR 0003)
+## 8. Maintenance (ADR 0003)
 
 Versioned store with schema_version + migrations; atomic writes; `doctor`; append-only change log; proposals
 distinct from accepted canon; tests on fixtures.
