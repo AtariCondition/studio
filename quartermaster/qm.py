@@ -703,8 +703,8 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     li.staged .act{display:none}
     li.staged input.note{display:none}
     li.staged .t{opacity:.65}
-    .worklink{background:none;border:none;padding:0;margin:0;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
-    .worklink:hover{color:var(--purple);text-decoration:underline}
+    .chatbtn{background:none;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:11.5px;color:var(--purple);cursor:pointer;white-space:nowrap}
+    .chatbtn:hover{border-color:var(--purple);background:var(--bg)}
     .stg-label{font-size:11.5px;font-weight:600;color:var(--amber)}
     li.staged.done .stg-label{color:var(--green)}
     li.staged.remove .stg-label{color:var(--red)}
@@ -757,12 +757,13 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                 optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
                 notes = s.get("notes", "")
                 noteline = f"<div class=\"res\">note: {esc(notes)}</div>" if notes else ""
-                wb = ('<button class="worklink" onclick="workOn(\'' + jss(sid) + '\')" '
-                      'title="Prep this step: refocus context, then send a primed brief">' + esc(s['title']) + '</button>')
+                wb = ('<button class="chatbtn act" onclick="workOn(\'' + jss(sid) + '\')" '
+                      'title="Refocus context on this step and send a primed brief">open in chat</button>')
                 out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"id\">{esc(sid)}</span>"
-                           f"<span class=\"t\">{wb}{optb}"
+                           f"<span class=\"t\">{esc(s['title'])}{optb}"
                            f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>{noteline}"
                            f"<div class=\"hint\">{esc(hint)}</div></span>"
+                           f"{wb}"
                            f"<input class=\"note\" id=\"note-{esc(sid)}\" placeholder=\"note (optional)\" maxlength=\"280\">"
                            f"<button class=\"ok act\" onclick=\"draft('{vdone}','{jss(sid)}')\">done</button>"
                            f"<button class=\"no act\" onclick=\"draft('cancel','{jss(sid)}')\">remove</button>"
@@ -773,20 +774,8 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
             out.append("<ul>")
             for s in locked:
                 optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
-                wb = ('<button class="worklink" onclick="workOn(\'' + jss(s['id']) + '\')" '
-                      'title="Prep this step: refocus context, then send a primed brief">' + esc(s['title']) + '</button>')
                 out.append(f"<li class=\"row locked\"><span class=\"id\">{esc(s['id'])}</span>"
-                           f"<span class=\"t\">{wb}{optb}"
-                           f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
-                           f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span></li>")
-            out.append("</ul>")
-        if locked:
-            out.append("<ul>")
-            for s in locked:
-                optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
-                out.append(f"<li class=\"row locked\"><span class=\"id\">{esc(s['id'])}</span>"
-                           f"<span class=\"t\"><button class=\"worklink\" onclick=\"workOn('{jss(s['id'])}')\" "
-                           f"title=\"Prep this step: asks for a context refocus, then sends a primed brief\">{esc(s['title'])}</button>{optb}"
+                           f"<span class=\"t\">{esc(s['title'])}{optb}"
                            f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
                            f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span></li>")
             out.append("</ul>")

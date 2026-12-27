@@ -1,5 +1,9 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.9 (2026-12-27)
+- "open in chat" is an explicit small button on actionable rows (replaces clickable step titles); titles are
+  plain text again. Removed duplicated locked-row block from the v0.1.8 edit.
+
 ## Unreleased — v0.1.8 (2026-12-27)
 - Step titles are clickable ("work on this step"): inline stopgap sends `/compress QM step <id> at <root>`
   (refocus this chat's context on the step) then `QM: work <step> (root=…)`; Hermes replies with a primed
