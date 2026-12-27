@@ -8,3 +8,5 @@
   lucasai palette on the board; QM steps never mirrored to Kanban (ADR 0004); 16/16 tests.
 - QM v0.1.2: draft → Save board (client-side draft, Save sends `QM: apply <root> <json>` prompts, Discard clears);
   new `qm apply` CLI verb; inline-bridge cwd requirement documented; 17/17 tests.
+- QM v0.1.3: optional steps (`qm optional`), encouragement banner removed, locked phases/steps greyed;
+  SPEC §4b (how done is decided, no agent tick); 18/18 tests.

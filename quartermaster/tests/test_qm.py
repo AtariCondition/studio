@@ -281,6 +281,30 @@ class TestQm(unittest.TestCase):
         self.assertEqual(qm("apply", '{"op":"nope","id":"x"}', root=self.root).returncode, 2)
         self.assertEqual(qm("apply", 'not-json', root=self.root).returncode, 2)
 
+    def test_optional_steps_never_block(self):
+        qm("init", root=self.root)
+        r = qm("optional", "asset:chr-ava:sheet", "on", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        st = load_state(self.root)
+        s = next(x for x in st["steps"] if x["id"] == "asset:chr-ava:sheet")
+        self.assertIs(s.get("optional"), True)
+        d = json.loads(qm("--json", "status", root=self.root).stdout)
+        asset_phase = next(p for p in d["phases"] if p["id"] == "assets")
+        self.assertTrue(asset_phase["complete"])     # design+voice done via ARK; sheet optional doesn't block
+        self.assertEqual(asset_phase["denom"], 2)
+        self.assertEqual(asset_phase["optional"], 1)
+        # optional step can still be done later and is shown as optional in the board
+        qm("board", root=self.root)
+        h = (self.root / ".qm" / "board.html").read_text()
+        self.assertIn("optional", h)
+        # schema still valid
+        try:
+            import jsonschema  # type: ignore
+            schema = json.loads((QM_DIR / "schemas" / "qm-state.schema.json").read_text())
+            jsonschema.validate(load_state(self.root), schema)
+        except ImportError:
+            pass
+
     def test_qm_does_not_touch_kanban(self):
         # QM steps are production steps, not Kanban tickets: no kanban integration in the tool
         self.assertNotIn("kanban", QM.read_text().lower())

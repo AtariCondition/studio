@@ -1,5 +1,14 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.3 (2026-12-27)
+- Optional steps: `qm optional <step> on|off` sets `optional: true` on a step (schema updated). Optional
+  steps are excluded from phase progress denominators, never block later phases or needs, keep an "optional"
+  badge in board/CLI, and can still be done or cancelled. Tests: 18/18.
+- Board: removed the encouragement banner ("assets locked and loaded…"); fully-locked phase cards lose their
+  colour accent and locked step titles/gates are greyed so attention stays on what is next.
+- SPEC §4b documents how done is decided (system gates re-derived from ARK, director-only attest/override,
+  optional steps) and that the template evolves with TRUTHBOOK + the first project.
+
 ## Unreleased — v0.1.2 (2026-12-27)
 - Draft→Save board: row actions (Mark done / Edit note / Cancel / Undo) only stage a client-side draft; a
   sticky bar shows unsaved count with **Save changes** and **Discard**. Save sends one hidden chat prompt per

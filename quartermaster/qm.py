@@ -500,7 +500,16 @@ def derive(root: Path, state: dict) -> dict:
         st = status.get(sid)
         return bool(st and st["state"] in ("done", "cancelled"))
 
-    # locks: earlier phases incomplete, or explicit needs unmet
+    def resolved(sid: str) -> bool:
+        st = status.get(sid)
+        if not st:
+            return False
+        if st["state"] in ("done", "cancelled"):
+            return True
+        s2 = by_id.get(sid) or {}
+        return bool(s2.get("optional"))
+
+    # locks: earlier phases' REQUIRED steps incomplete, or explicit needs unmet/disallowed
     for s in state["steps"]:
         sid = s["id"]
         if status[sid]["state"] != "open":
@@ -509,13 +518,14 @@ def derive(root: Path, state: dict) -> dict:
         ph = s.get("phase")
         idx = PHASE_ORDER.index(ph) if ph in PHASE_ORDER else 0
         for prev in PHASE_ORDER[:idx]:
-            open_steps = [x["id"] for x in state["steps"] if x.get("phase") == prev and not done_like(x["id"])]
+            open_steps = [x["id"] for x in state["steps"]
+                          if x.get("phase") == prev and not resolved(x["id"])]
             if open_steps:
                 reasons.append(f"{prev} phase has {len(open_steps)} step(s) left")
         for nid in s.get("needs") or []:
             if nid not in by_id:
                 reasons.append(f"needs unknown step {nid}")
-            elif not done_like(nid):
+            elif not resolved(nid):
                 reasons.append(f"needs {nid}")
         gate_msg = status[sid].get("reason", "")
         if reasons:
@@ -523,20 +533,26 @@ def derive(root: Path, state: dict) -> dict:
         else:
             status[sid] = {"state": "actionable", "hint": gate_msg, "gate_hint": gate_msg}
 
-    # phases
+    # phases (progress denominators count REQUIRED steps only; optional steps never block)
     phases = []
     total_done = total = 0
     for pid, label in PHASES:
         rows = [s for s in state["steps"] if s.get("phase") == pid]
         if not rows:
             continue
-        counts = {"done": 0, "actionable": 0, "locked": 0, "cancelled": 0}
+        counts = {"done": 0, "actionable": 0, "locked": 0, "cancelled": 0, "optional": 0}
         for s in rows:
             counts[status[s["id"]]["state"]] += 1
-        denom = len(rows) - counts["cancelled"]
+            if s.get("optional") and status[s["id"]]["state"] not in ("done", "cancelled"):
+                counts["optional"] += 1
+        req_rows = [s for s in rows if not s.get("optional")]
+        done_req = sum(1 for s in req_rows if status[s["id"]]["state"] == "done")
+        cancelled_req = sum(1 for s in req_rows if status[s["id"]]["state"] == "cancelled")
+        denom = len(req_rows) - cancelled_req
         phases.append({"id": pid, "label": label, "counts": counts, "total": len(rows), "denom": denom,
-                       "complete": denom > 0 and counts["done"] == denom})
-        total_done += counts["done"]
+                       "optional": sum(1 for s in rows if s.get("optional")),
+                       "complete": denom > 0 and done_req == denom})
+        total_done += done_req
         total += denom
     banner = friendly_banner(phases, total_done, total)
     return {"status": status, "phases": phases, "done": total_done, "total": total, "banner": banner}
@@ -664,6 +680,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     #draftbar.on{display:flex}
     #draftmsg{font-size:11.5px;color:var(--mut);margin-left:auto}
     button.save{color:var(--green);font-weight:600}
+.opt{font-size:10.5px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 6px;margin-left:6px}
     .msgline{font-size:11.5px;color:var(--mut);margin:4px 0}
     """)
     out.append("</style></head><body><div class=\"wrap\">")
@@ -711,8 +728,9 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
         done = [s for s in rows if st[s["id"]]["state"] in ("done", "cancelled")]
         label = esc(p["label"])
         pcls = f"sec ph-{p['id']}" + (" ph-locked" if (not act and locked) else "")
+        optn = f" · {p['optional']} optional" if p.get("optional") else ""
         out.append(f"<details class=\"{pcls}\" open><summary>{label} <span class=\"cnt\">{p['counts']['done']}/{p['denom']} done"
-                   f" · {len(act)} ready · {len(locked)} locked</span></summary>")
+                   f" · {len(act)} ready · {len(locked)} locked{optn}</span></summary>")
         if act:
             out.append("<ul>")
             for s in act:
@@ -720,6 +738,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                 hint = st[sid].get("hint", "")
                 vdone = "attest" if (s.get("gate") or {}).get("kind") == "attest" else "done"
                 out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{esc(s['title'])}"
+                           f"{'<span class=\"opt\">optional</span>' if s.get('optional') else ''}"
                            f"<div class=\"hint\">{esc(hint)}</div></span>"
                            f"<span class=\"id\">{esc(sid)}</span>{row_inputs(sid, '')}"
                            f"<button class=\"ok\" onclick=\"draft('{vdone}','{jss(sid)}','')\">✓ Mark done</button>"
@@ -731,6 +750,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
             out.append("<ul>")
             for s in locked:
                 out.append(f"<li class=\"row locked\"><span class=\"t\">{esc(s['title'])}"
+                           f"{'<span class=\"opt\">optional</span>' if s.get('optional') else ''}"
                            f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span>"
                            f"<span class=\"id\">{esc(s['id'])}</span></li>")
             out.append("</ul>")
@@ -880,7 +900,7 @@ def _print_status(root: Path, state: dict, derived: dict, as_json: bool) -> int:
                 extra = f"  [{st['reason']}]"
             elif st["state"] == "actionable" and st.get("hint"):
                 extra = f"  ({st['hint']})"
-            print(f"  {mark} {s['id']:<32} {s['title']}{extra}")
+            print(f"  {mark} {s['id']:<32} {s['title']}{'  (optional)' if s.get('optional') else ''}{extra}")
     return 0
 
 
@@ -1124,6 +1144,18 @@ def cmd_doctor(root: Path, as_json: bool) -> int:
     return 0 if not problems else 1
 
 
+def cmd_optional(root: Path, sid: str, value: str) -> int:
+    on = value.lower() in ("on", "true", "1", "yes")
+    with StateLock(root):
+        state = load_state(root)
+        s = step_by_id(state, sid)
+        s["optional"] = on
+        append_event(root, "optional", step=sid, optional=on)
+        save_state(root, state)
+    print(f"{sid}: optional={on}")
+    return 0
+
+
 def cmd_apply(root: Path, payload: str) -> int:
     """Apply one draft op from the inline board: {"op": "attest|done|edit|cancel|reopen", "id": ...}.
     Maps 1:1 onto the existing verbs (the board's Save sends one prompt per op)."""
@@ -1197,6 +1229,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=None)
     p = sub.add_parser("apply", help="apply one board draft op from JSON (used by the inline Save)")
     p.add_argument("payload")
+    p = sub.add_parser("optional", help="mark a step optional (optional steps never block the phase or progress)")
+    p.add_argument("step")
+    p.add_argument("value", choices=["on", "off"])
     return ap
 
 
@@ -1232,6 +1267,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_board(root, args.out, args.json)
         if args.cmd == "apply":
             return cmd_apply(root, args.payload)
+        if args.cmd == "optional":
+            return cmd_optional(root, args.step, args.value)
     except QmError as e:
         print(f"qm: {e}", file=sys.stderr)
         return e.code

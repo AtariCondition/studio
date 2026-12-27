@@ -77,6 +77,21 @@ checklist only.
 in ARK verdicts) · `deliverable-verified` (ARK delivery package passes verification). Gates read ARK rules
 (ADR 0002); QM stores only the gate reference, never file-hygiene logic.
 
+## 4b. How a step becomes done (no agent tick)
+
+- **System gates** are re-derived on every render/status from ARK on disk: a step flips done the moment its
+  gate checks true (e.g. `ark-approved` = published package + approved verdict on the selected payload;
+  `ark-validated` = ARK validator clean; `deliverable-verified` = recipient verifier passes). Nothing for an
+  agent to remember or tick; the evidence (payload path, sha256, verdict by/at/note) is recorded.
+- **Attest steps** are director-only decisions (`qm attest <id> --note`); agents cannot attest.
+- **Override** lets the director mark a file-gated step done with a note (recorded as override, undoable).
+- **Optional steps**: `qm optional <step> on|off` — optional steps are excluded from phase progress
+  denominators and never block later phases; they stay visible (badge "optional") and may still be done or
+  cancelled. Cancelling any step counts as resolved for gating.
+
+The step template is expected to evolve with TRUTHBOOK + the first real project (see GitHub issue: template
+v0.1 → v0.2); QM asks/records additions and required-vs-optional as the work reveals them.
+
 ## 5. Production task template v0.1
 
 Anchored on standard production scheduling (WBS, stage gates, per-shot/asset rows, milestone/turnover
