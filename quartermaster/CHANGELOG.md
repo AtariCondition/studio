@@ -1,5 +1,11 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.7 (2026-12-27)
+- Chat board condensed: only phases with actionable steps are expanded (plus "Needs you" when non-empty);
+  fully-locked/completed phases, done/removed groups and Stalls start collapsed. Full view moves to the
+  future studio.lucasai.fyi app (ADR 0005).
+- Tests: 18/18.
+
 ## Unreleased — v0.1.6 (2026-12-27)
 - Frozen/done/removed rows are read-only: the optional note input disappears once a row is staged (frozen
   label shows the typed note) and done/removed rows have no input at all — the note (if any) is embedded

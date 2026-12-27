@@ -723,7 +723,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     # Needs you — informational pointers only (actions live on the phase rows)
     needs = [s for s in state["steps"] if st[s["id"]]["state"] == "actionable" and
              ((s.get("gate") or {}).get("kind") == "attest" or st[s["id"]].get("hint", "").startswith(("no approved", "not published", "no delivery", "no deliverables")))]
-    out.append("<details class=\"sec\" open><summary>Needs you <span class=\"cnt\">" + str(len(needs)) + "</span></summary>")
+    out.append("<details class=\"sec\"" + (" open" if needs else "") + "><summary>Needs you <span class=\"cnt\">" + str(len(needs)) + "</span></summary>")
     if not needs:
         out.append("<div class=\"muted\">Nothing waiting on you.</div>")
     else:
@@ -744,7 +744,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
         label = esc(p["label"])
         pcls = f"sec ph-{p['id']}" + (" ph-locked" if (not act and locked) else "")
         optn = f" · {p['optional']} optional" if p.get("optional") else ""
-        out.append(f"<details class=\"{pcls}\" open><summary>{label} <span class=\"cnt\">{p['counts']['done']}/{p['denom']} done"
+        out.append(f"<details class=\"{pcls}\"{' open' if act else ''}><summary>{label} <span class=\"cnt\">{p['counts']['done']}/{p['denom']} done"
                    f" · {len(act)} ready · {len(locked)} locked{optn}</span></summary>")
         if act:
             out.append("<ul>")
