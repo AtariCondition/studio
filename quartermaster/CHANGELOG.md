@@ -1,5 +1,23 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.11 (2026-12-27, spec round-1 fixes)
+- Template `starter@0.2`: adds `dev-kickoff` (truthbook-approved soul) and `dev-canon` (truthbook-approved
+  canon ≥1); `dev-brief` needs dev-kickoff; `dev-script` needs dev-canon; `dev-breakdown` gate is
+  truthbook-approved `breakdown` (applied batch) and needs dev-script; `motion-final` gate product
+  `picture` + needs visual, slate, motion-draft; `stems` needs motion-final + qa; per-scene score is an
+  attest needing its cue sheet; handoff gates `deliverable-verified{package: handoff}` and needs all scene
+  score steps; close split into `close:archive` (attest) + `close:validate` (ARK L2).
+- Done now requires prerequisites resolved (fixed point over phase/needs DAG): a passing gate or director
+  mark on a step with open prerequisites stays locked ("completion condition met — waiting on
+  prerequisites") and counts done only when prerequisites resolve. Next/actionable unchanged definition.
+- `truthbook-approved/breakdown` passes only for an approved batch with `qm_apply.status` applied/not-needed.
+- `deliverable-verified` accepts optional `package` selector (e.g. handoff); schema gate gains `package`.
+- `qm expand` rewritten: requires approved batch (`id`+`approved_at`), binds project_id + script_revision
+  (mismatch refused), validates ids/shots/scene asset refs before mutation, add-only reconciliation
+  merging missing needs (union of scene assets for shots in multiple scenes), mirrors starter@0.2, writes
+  `qm_apply` into in-project batches.
+- Tests: 20/20 (added gate/dependency/package/pre-prerequisite tests).
+
 ## Unreleased — v0.1.10 (2026-12-27)
 - `truthbook-approved` gate kind (`what`: soul | canon | breakdown) reads `<root>/truthbook/truthbook.json`.
 - `qm expand --batch truthbook/breakdowns/p-NNNN.yml`: idempotent expansion from an approved TRUTHBOOK

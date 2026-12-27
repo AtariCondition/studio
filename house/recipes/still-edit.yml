@@ -1,9 +1,27 @@
-schema_version: "1.0"
+schema_version: '1.0'
 id: still-edit
 model: flux-3-klein
-steps: [design, visual]
-description: "Reference-guided still (look design / keyframe): delta from picture 1, preserved look, scale anchors, negatives."
-template: |
-  {subject}. {action}. Setting: {setting}. Framing: {framing}. Lighting: {lighting}. Lens: {lens}. Palette: {palette}. Style: {style}. Scale: {scale}. Preserve the reference look of picture 1 ({preserve}). Avoid: {negatives}.
-slots: [subject, action, setting, framing, lighting, lens, palette, style, scale, preserve, negatives]
+steps:
+- design
+- visual
+description: 'Reference-guided still (look design / keyframe): delta from picture 1, preserved look, scale
+  anchors, negatives.'
+template: '{subject}. {action}. Setting: {setting}. Framing: {framing}. Lighting: {lighting}. Lens: {lens}.
+  Palette: {palette}. Style: {style}. Scale: {scale}. Preserve the reference look of picture 1 ({preserve}).
+  Continuity: {continuity}. Avoid: {negatives}.'
+slots:
+- subject
+- action
+- setting
+- framing
+- lighting
+- lens
+- palette
+- style
+- scale
+- preserve
+- negatives
+- continuity
 status: canon
+version: 0.1.0
+output: still

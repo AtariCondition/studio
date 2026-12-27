@@ -55,6 +55,16 @@ class TestQm(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    DEV_STEPS = ("dev-kickoff", "dev-brief", "dev-canon", "dev-script", "dev-breakdown",
+                 "dev-roster", "dev-plan")
+
+    def clear_dev(self, keep: tuple = ()) -> None:
+        for sid in self.DEV_STEPS:
+            if sid in keep:
+                continue
+            r = qm("cancel", sid, "--reason", "test setup", root=self.root)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     # ---- init / discovery / template
     def test_init_projects_steps_from_ark_entities(self):
         r = qm("init", root=self.root)
@@ -62,10 +72,11 @@ class TestQm(unittest.TestCase):
         st = load_state(self.root)
         self.assertEqual(st["schema_version"], "1.0")
         ids = {s["id"] for s in st["steps"]}
-        for want in ("dev-brief", "asset:chr-ava:sheet", "asset:chr-ava:design", "asset:chr-ava:voice",
+        for want in ("dev-kickoff", "dev-canon", "dev-brief", "asset:chr-ava:sheet", "asset:chr-ava:design",
+                     "asset:chr-ava:voice",
                      "shot:sq010/sh0020:brief", "shot:sq010/sh0020:visual", "shot:sq010/sh0020:slate",
                      "shot:sq010/sh0020:motion-final", "shot:sq010/sh0020:stems",
-                     "scene:sc010:score-sheet", "finish:handoff", "close:archive"):
+                     "scene:sc010:score-sheet", "finish:handoff", "close:archive", "close:validate"):
             self.assertIn(want, ids)
         # a prop/location asset would not get a voice step; chr does
         self.assertIn("asset:chr-ava:voice", ids)
@@ -99,9 +110,15 @@ class TestQm(unittest.TestCase):
         qm("init", root=self.root)
         r = qm("--json", "status", root=self.root)
         st = json.loads(r.stdout)["status"]
+        # development prerequisites first: ARK-approved assets are locked, not done
+        self.assertEqual(st["asset:chr-ava:design"]["state"], "locked")
+        self.assertEqual(st["dev-kickoff"]["state"], "actionable")
+        self.assertIn("no truthbook yet", st["dev-kickoff"].get("hint", ""))
+        self.clear_dev()
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertEqual(st["asset:chr-ava:design"]["state"], "done")  # approved publish in ARK
-        self.assertEqual(st["shot:sq010/sh0020:motion-final"]["state"], "done")
-        self.assertEqual(st["finish:handoff"]["state"], "done")  # delivery verified by ARK
+        self.assertEqual(st["asset:chr-ava:voice"]["state"], "done")
         # now revoke the verdict in ARK → gate flips back to not-done
         vp = self.root / "registries" / "verdicts.json"
         v = json.loads(vp.read_text())
@@ -113,15 +130,46 @@ class TestQm(unittest.TestCase):
         self.assertNotEqual(st["asset:chr-ava:design"]["state"], "done")
         self.assertIn("no approved verdict", st["asset:chr-ava:design"].get("gate_hint", ""))
 
+    def test_motion_final_product_and_dependencies(self):
+        qm("init", root=self.root)
+        self.clear_dev()
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        # brief/visual pass via ARK; slate has no publish (gate unmet); draft is attest
+        self.assertEqual(st["shot:sq010/sh0020:brief"]["state"], "done")
+        self.assertEqual(st["shot:sq010/sh0020:visual"]["state"], "done")
+        self.assertEqual(st["shot:sq010/sh0020:slate"]["state"], "actionable")
+        self.assertEqual(st["shot:sq010/sh0020:motion-draft"]["state"], "actionable")
+        # motion-final's completion condition (product=picture approved) is met, but it waits on
+        # slate + motion-draft
+        self.assertEqual(st["shot:sq010/sh0020:motion-final"]["state"], "locked")
+        self.assertIn("slate", st["shot:sq010/sh0020:motion-final"]["reason"])
+        self.assertIn("motion-draft", st["shot:sq010/sh0020:motion-final"]["reason"])
+        self.assertEqual(qm("attest", "shot:sq010/sh0020:motion-draft", root=self.root).returncode, 0)
+        self.assertEqual(qm("cancel", "shot:sq010/sh0020:slate", "--reason", "silent fixture shot",
+                            root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["shot:sq010/sh0020:motion-final"]["state"], "done")
+        # stems waits on QA too
+        self.assertEqual(st["shot:sq010/sh0020:stems"]["state"], "locked")
+        self.assertIn("qa", st["shot:sq010/sh0020:stems"]["reason"])
+
+    def test_handoff_package_selector_and_finish_dependencies(self):
+        qm("init", root=self.root)
+        st = load_state(self.root)
+        handoff = next(s for s in st["steps"] if s["id"] == "finish:handoff")
+        self.assertEqual(handoff["gate"], {"kind": "deliverable-verified", "package": "handoff"})
+        self.assertIn("scene:sc010:score", handoff["needs"])
+        self.assertIn("scene:sc010:score-sheet", handoff["needs"])
+
     def test_lock_until_earlier_phases_done(self):
         qm("init", root=self.root)
         st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertEqual(st["asset:chr-ava:sheet"]["state"], "locked")
         self.assertIn("development", st["asset:chr-ava:sheet"]["reason"])
-        # clear development: dev-script + dev-roster + dev-plan (dev-brief/dev-breakdown done via ARK validate)
-        self.assertEqual(qm("attest", "dev-script", "--note", "script v001 locked", root=self.root).returncode, 0)
-        self.assertEqual(qm("attest", "dev-roster", "--note", "roster agreed", root=self.root).returncode, 0)
-        self.assertEqual(qm("attest", "dev-plan", "--note", "plan ok", root=self.root).returncode, 0)
+        # prerequisite gates cannot be skipped: dev-breakdown is NOT done while dev-script is open
+        self.assertNotEqual(st["dev-breakdown"]["state"], "done")
+        self.clear_dev()
         st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertEqual(st["asset:chr-ava:sheet"]["state"], "actionable")
         # sheet is attest → done by attest, no note required
@@ -224,11 +272,13 @@ class TestQm(unittest.TestCase):
         r = qm("--json", "next", root=self.root)
         self.assertEqual(r.returncode, 0)
         ids = [x["id"] for x in json.loads(r.stdout)["next"]]
-        self.assertEqual(ids, ["dev-script", "dev-roster"])
+        self.assertEqual(ids, ["dev-kickoff"])
 
     # ---- audit: resolution / history / undo
     def test_system_done_has_evidence_and_history(self):
         qm("init", root=self.root)
+        self.clear_dev()
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
         r = qm("--json", "history", "asset:chr-ava:design", root=self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         h = json.loads(r.stdout)
@@ -250,6 +300,7 @@ class TestQm(unittest.TestCase):
 
     def test_director_attest_has_resolution_and_undo(self):
         qm("init", root=self.root)
+        self.clear_dev(keep=("dev-script",))
         self.assertEqual(qm("attest", "dev-script", "--note", "script v001 locked", root=self.root).returncode, 0)
         h = json.loads(qm("--json", "history", "dev-script", root=self.root).stdout)
         self.assertEqual(h["status"]["resolution"]["how"], "attest")
@@ -261,6 +312,8 @@ class TestQm(unittest.TestCase):
         st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertNotEqual(st["dev-script"]["state"], "done")
         # system-done steps cannot be reopened from QM — ARK is the truth
+        self.clear_dev()
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
         r = qm("reopen", "asset:chr-ava:design", root=self.root)
         self.assertEqual(r.returncode, 1)
         self.assertIn("system gate", r.stderr)
@@ -268,7 +321,9 @@ class TestQm(unittest.TestCase):
 
     def test_board_shows_resolution_and_undo_buttons(self):
         qm("init", root=self.root)
+        self.clear_dev(keep=("dev-script",))
         qm("attest", "dev-script", "--note", "script v001 locked", root=self.root)
+        qm("attest", "asset:chr-ava:sheet", "--note", "sheet done", root=self.root)
         qm("board", root=self.root)
         h = (self.root / ".qm" / "board.html").read_text()
         self.assertIn("approved by director", h)            # system resolution line
@@ -293,6 +348,7 @@ class TestQm(unittest.TestCase):
 
     def test_optional_steps_never_block(self):
         qm("init", root=self.root)
+        self.clear_dev()
         r = qm("optional", "asset:chr-ava:sheet", "on", root=self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         st = load_state(self.root)

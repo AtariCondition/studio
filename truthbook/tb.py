@@ -85,9 +85,25 @@ def tb_dir(root: Path) -> Path:
 
 
 def house_dir(root: Path) -> Path:
-    """Pinned house pack inside the project if present, else the studio source."""
+    """The project's pinned house pack. A truthbook without its pin is an error (no silent fallback)."""
     pinned = tb_dir(root) / "_house"
-    return pinned if pinned.is_dir() else HOUSE_SRC
+    if pinned.is_dir():
+        return pinned
+    if tb_dir(root).is_dir():
+        raise TbError("project truthbook has no pinned house pack (truthbook/_house missing) — "
+                      "restore it with `tb pin --upgrade`")
+    return HOUSE_SRC
+
+
+def house_hash(directory: Path) -> str:
+    """Deterministic hash of a house pack (sorted relative paths + bytes)."""
+    h = hashlib.sha256()
+    for f in sorted(x for x in directory.rglob("*") if x.is_file() and "__pycache__" not in x.parts):
+        h.update(f.relative_to(directory).as_posix().encode())
+        h.update(b"\0")
+        h.update(f.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
 
 
 def load_yaml(path: Path, default=None):
@@ -249,12 +265,14 @@ def cmd_init(root: Path) -> int:
     tb.mkdir(parents=True, exist_ok=True)
     for sub in ("intake", "proposals", "breakdowns"):
         (tb / sub).mkdir(exist_ok=True)
-    # pin a copy of the house pack so the project is self-contained
+    # pin a copy of the house pack so the project is self-contained; an existing pin is immutable
     dst = tb / "_house"
-    if dst.exists():
-        shutil.rmtree(dst)
-    shutil.copytree(HOUSE_SRC, dst)
+    pinned_now = False
+    if not dst.exists():
+        shutil.copytree(HOUSE_SRC, dst)
+        pinned_now = True
     house_meta = json.loads((dst / "house.json").read_text(encoding="utf-8"))
+    hhash = house_hash(dst)
     project_id = root.name
     if (root / "project.json").is_file():
         try:
@@ -264,13 +282,16 @@ def cmd_init(root: Path) -> int:
     meta_path = tb / META_FILE
     if meta_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        meta["house"] = {"id": house_meta.get("id", "house"), "version": house_meta.get("version", "0")}
+        if not meta.get("house") or pinned_now:
+            meta["house"] = {"id": house_meta.get("id", "house"), "version": house_meta.get("version", "0"),
+                             "sha256": hhash}
         meta["updated"] = now_iso()
     else:
         meta = {
             "schema_version": SCHEMA_VERSION,
             "project_id": project_id,
-            "house": {"id": house_meta.get("id", "house"), "version": house_meta.get("version", "0")},
+            "house": {"id": house_meta.get("id", "house"), "version": house_meta.get("version", "0"),
+                      "sha256": hhash},
             "soul": {"file": SOUL_FILE, "status": "empty", "version": 0},
             "canon": {"version": 0},
             "rules_version": 0,
@@ -284,8 +305,33 @@ def cmd_init(root: Path) -> int:
         atomic_write(tb / "intake" / "kickoff.md", KICKOFF_TEMPLATE.format(title=project_id))
         atomic_write(tb / "intake" / "questionnaire.md", QUESTIONNAIRE_TEMPLATE.format(title=project_id))
     atomic_write(meta_path, json.dumps(meta, indent=2, sort_keys=True) + "\n")
-    append_event(root, "init", project_id=project_id, house=meta["house"]["version"])
-    print(f"truthbook initialised: {tb} (house {meta['house']['id']}@{meta['house']['version']})")
+    append_event(root, "init", project_id=project_id, house=meta["house"]["version"],
+                 pin=("pinned" if pinned_now else "kept-existing"))
+    note = "pin kept (immutable)" if not pinned_now else "house pack pinned"
+    print(f"truthbook initialised: {tb} (house {meta['house']['id']}@{meta['house']['version']}, {note})")
+    return 0
+
+
+def cmd_pin(root: Path, upgrade: bool) -> int:
+    """Show or deliberately upgrade the pinned house pack (the only way the pin changes)."""
+    meta = load_meta(root)
+    dst = tb_dir(root) / "_house"
+    if upgrade:
+        if dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(HOUSE_SRC, dst)
+        hm = json.loads((dst / "house.json").read_text(encoding="utf-8"))
+        addr = {"id": hm.get("id", "house"), "version": hm.get("version", "0"), "sha256": house_hash(dst)}
+        meta["house"] = {**(meta.get("house") or {}), **addr, "upgraded_at": now_iso()}
+        save_meta(root, meta)
+        append_event(root, "pin", action="upgrade", house=addr["version"], sha256=addr["sha256"])
+        print(f"house pin upgraded: {addr['id']}@{addr['version']}")
+        return 0
+    if not dst.is_dir():
+        raise TbError("no pinned house pack — run `tb pin --upgrade`")
+    hm = json.loads((dst / "house.json").read_text(encoding="utf-8"))
+    print(f"house pin: {hm.get('id')}@{hm.get('version')} sha256={house_hash(dst)[:16]}… (meta: "
+          f"{(meta.get('house') or {}).get('version')})")
     return 0
 
 
@@ -367,14 +413,37 @@ def _validate_payload(kind: str, payload) -> dict:
         scenes = payload.get("scenes") or []
         if not assets and not scenes:
             raise TbError("breakdown proposal needs at least one asset or scene")
+        known = set()
         for a in assets:
             if not isinstance(a, dict) or not a.get("asset_id"):
                 raise TbError("breakdown asset entries need asset_id")
-            if not re.match(r"^(chr|prp|loc|fx)-[a-z0-9-]+$", str(a["asset_id"])):
-                raise TbError(f"breakdown asset id invalid: {a['asset_id']}")
+            aid = str(a["asset_id"])
+            if not re.match(r"^(chr|prp|loc|fx)-[a-z0-9-]+$", aid):
+                raise TbError(f"breakdown asset id invalid: {aid}")
+            if aid in known:
+                raise TbError(f"breakdown asset id duplicated: {aid}")
+            known.add(aid)
+        scene_ids = set()
         for s in scenes:
             if not isinstance(s, dict) or not s.get("scene_id"):
                 raise TbError("breakdown scene entries need scene_id")
+            scid = str(s["scene_id"])
+            if not re.match(r"^sc[0-9]{3}$", scid):
+                raise TbError(f"breakdown scene id invalid (expected scNNN): {scid}")
+            if scid in scene_ids:
+                raise TbError(f"breakdown scene id duplicated: {scid}")
+            scene_ids.add(scid)
+            for ref in (s.get("assets") or []):
+                if not isinstance(ref, str):
+                    raise TbError(f"scene {scid}: assets entries must be asset id strings")
+                if ref not in known:
+                    raise TbError(f"scene {scid}: references asset '{ref}' not listed in batch assets")
+            for sh in (s.get("shots") or []):
+                if not isinstance(sh, dict):
+                    raise TbError(f"scene {scid}: shots entries must be objects")
+                sq, shid = str(sh.get("sequence_id", "")), str(sh.get("shot_id", ""))
+                if not re.match(r"^sq[0-9]{3}$", sq) or not re.match(r"^sh[0-9]{4}$", shid):
+                    raise TbError(f"scene {scid}: invalid shot reference {sq}/{shid} (expected sqNNN/shNNNN)")
         return payload
     raise TbError(f"unknown proposal kind: {kind}")
 
@@ -398,6 +467,18 @@ def cmd_propose(root: Path, kind: str, file: str | None, json_text: str | None, 
     else:
         raise TbError("propose needs --file, --json or --text", code=2)
     payload = _validate_payload(kind, raw)
+    if kind == "breakdown":
+        proj_meta = {}
+        if (root / "project.json").is_file():
+            try:
+                proj_meta = json.loads((root / "project.json").read_text(encoding="utf-8"))
+            except Exception:
+                proj_meta = {}
+        sr = payload.get("script_revision") or proj_meta.get("script_revision")
+        if not sr:
+            raise TbError("breakdown batch needs a script_revision (project.json has none)")
+        payload["script_revision"] = str(sr)
+        payload["project_id"] = str(proj_meta.get("project_id") or root.name)
     pid = _next_pid(root)
     doc = {"id": pid, "kind": kind, "title": title or (payload.get("id") if isinstance(payload, dict) else "") or kind,
            "status": "proposed", "created": now_iso(), "payload": payload}
@@ -414,7 +495,7 @@ def _apply_soul(root: Path, meta: dict, pid: str, payload: dict, note: str, at: 
     atomic_write(tb_dir(root) / SOUL_FILE, text)
     v = int(meta.get("soul", {}).get("version", 0)) + 1
     meta["soul"] = {"file": SOUL_FILE, "status": "approved", "version": v, "approved_at": at,
-                    "proposal": pid, "sha256": sha256_text(text), "note": note}
+                    "approved_by": "director", "proposal": pid, "sha256": sha256_text(text), "note": note}
     return f"soul approved v{v}"
 
 
@@ -423,6 +504,7 @@ def _apply_fact(root: Path, meta: dict, pid: str, payload: dict, note: str, at: 
     facts = canon.setdefault("facts", [])
     fact = dict(payload)
     fact["approved_at"] = at
+    fact["approved_by"] = "director"
     fact["proposal"] = pid
     if note:
         fact["note"] = note
@@ -445,6 +527,7 @@ def _apply_rule(root: Path, meta: dict, pid: str, payload: dict, note: str, at: 
     rules = doc.setdefault("rules", [])
     rule = dict(payload)
     rule["approved_at"] = at
+    rule["approved_by"] = "director"
     rule["proposal"] = pid
     if note:
         rule["note"] = note
@@ -462,20 +545,60 @@ def _apply_rule(root: Path, meta: dict, pid: str, payload: dict, note: str, at: 
     return f"project rule '{rule['id']}' {'updated' if replaced else 'added'} — rules v{v}"
 
 
-def _apply_breakdown(root: Path, meta: dict, pid: str, payload: dict, note: str, at: str) -> str:
-    batch = {"id": pid, "approved_at": at, "proposal": pid, "note": note, **payload}
+def _apply_breakdown(root: Path, meta: dict, pid: str, payload: dict, note: str, at: str) -> tuple[str, bool, str]:
+    """Write the approved batch and try to apply it to QM. Returns (msg, applied_ok, apply_status)."""
+    proj_meta = {}
+    if (root / "project.json").is_file():
+        try:
+            proj_meta = json.loads((root / "project.json").read_text(encoding="utf-8"))
+        except Exception:
+            proj_meta = {}
+    batch = {"id": pid, "approved_at": at, "approved_by": "director", "proposal": pid, "note": note, **payload}
+    batch.setdefault("project_id", proj_meta.get("project_id"))
+    batch.setdefault("script_revision", proj_meta.get("script_revision"))
     out = tb_dir(root) / "breakdowns" / f"{pid}.yml"
+    return _write_and_apply_batch(root, pid, batch, out, f"breakdown batch approved: {out.relative_to(root)}")
+
+
+def _write_and_apply_batch(root: Path, pid: str, batch: dict, out: Path, msg: str) -> tuple[str, bool, str]:
+    at = now_iso()
+    if not (root / ".qm" / "qm.json").is_file() or not QM.is_file():
+        batch["qm_apply"] = {"status": "not-needed", "at": at}
+        dump_yaml(out, batch)
+        return msg + " · no QM board (apply later with `tb apply " + pid + "`)", True, "not-needed"
+    dump_yaml(out, batch)  # write the approved batch first; qm expand reads it from disk
+    res = subprocess.run([sys.executable, str(QM), "--root", str(root), "expand", "--batch", str(out)],
+                         capture_output=True, text=True)
+    if res.returncode == 0:
+        batch["qm_apply"] = {"status": "applied", "at": at,
+                             "result": (res.stdout.strip().splitlines() or ["qm expanded"])[-1]}
+        dump_yaml(out, batch)
+        return msg + " · " + batch["qm_apply"]["result"], True, "applied"
+    err = (res.stderr.strip() or res.stdout.strip() or f"exit {res.returncode}")[:400]
+    batch["qm_apply"] = {"status": "failed", "at": at, "error": err}
     dump_yaml(out, batch)
-    msg = f"breakdown batch approved: {out.relative_to(root)}"
-    # if a QM board exists, expand it from this batch (approved batch -> plan)
-    if (root / ".qm" / "qm.json").is_file() and QM.is_file():
-        res = subprocess.run([sys.executable, str(QM), "--root", str(root), "expand", "--batch", str(out)],
-                             capture_output=True, text=True)
-        if res.returncode == 0:
-            msg += " · " + (res.stdout.strip().splitlines() or ["qm expanded"])[-1]
-        else:
-            msg += " · QM expand failed: " + (res.stderr.strip() or res.stdout.strip())[:300]
-    return msg
+    return msg + " · QM expand FAILED (retry with `tb apply " + pid + "`): " + err, False, "failed"
+
+
+def cmd_apply(root: Path, pid: str) -> int:
+    """Retry applying an approved breakdown batch to QM (explicit, retryable)."""
+    load_meta(root)
+    path, doc = load_proposal(root, pid)
+    if doc.get("status") != "approved" or doc.get("kind") != "breakdown":
+        raise TbError(f"proposal {pid} is not an approved breakdown batch")
+    out = tb_dir(root) / "breakdowns" / f"{pid}.yml"
+    if not out.is_file():
+        raise TbError(f"approved batch file missing: {out.relative_to(root)}")
+    batch = load_yaml(out)
+    msg, ok, status = _write_and_apply_batch(root, pid, batch, out, f"apply {pid}")
+    doc["apply_status"] = status
+    dump_yaml(path, doc)
+    append_event(root, "apply", id=pid, status=status)
+    if not ok:
+        print(msg, file=sys.stderr)
+        return 1
+    print(msg)
+    return 0
 
 
 def cmd_approve(root: Path, pid: str, note: str | None) -> int:
@@ -487,6 +610,8 @@ def cmd_approve(root: Path, pid: str, note: str | None) -> int:
     note = (note or "").strip()
     kind = doc.get("kind")
     payload = doc.get("payload")
+    apply_status = None
+    apply_ok = True
     if kind == "soul":
         msg = _apply_soul(root, meta, pid, payload, note, at)
     elif kind == "fact":
@@ -494,15 +619,21 @@ def cmd_approve(root: Path, pid: str, note: str | None) -> int:
     elif kind == "rule":
         msg = _apply_rule(root, meta, pid, payload, note, at)
     elif kind == "breakdown":
-        msg = _apply_breakdown(root, meta, pid, payload, note, at)
+        msg, apply_ok, apply_status = _apply_breakdown(root, meta, pid, payload, note, at)
     else:
         raise TbError(f"proposal {pid}: unknown kind {kind}")
     doc["status"] = "approved"
     doc["approved_at"] = at
+    doc["approved_by"] = "director"
     doc["note"] = note
+    if apply_status:
+        doc["apply_status"] = apply_status
     dump_yaml(path, doc)
     save_meta(root, meta)
     append_event(root, "approve", id=pid, kind=kind, note=note)
+    if not apply_ok:
+        print(f"approved {pid} but NOT applied: {msg}", file=sys.stderr)
+        return 1
     print(f"approved {pid}: {msg}")
     return 0
 
@@ -632,10 +763,24 @@ def cmd_doctor(root: Path, as_json: bool) -> int:
             problems.append("soul.md edited after approval (sha mismatch) — propose a new soul version")
         else:
             checks.append("soul sha matches approval")
-    if not (house_dir(root) / "house.json").is_file():
-        problems.append("house pack missing (run tb init)")
+    pin = tb / "_house"
+    if not pin.is_dir() or not (pin / "house.json").is_file():
+        problems.append("pinned house pack missing (truthbook/_house) — restore with `tb pin --upgrade`")
     else:
-        checks.append("house pack present")
+        try:
+            hm = json.loads((pin / "house.json").read_text(encoding="utf-8"))
+            got = house_hash(pin)
+            pin_meta = meta.get("house") or {}
+            if pin_meta.get("version") != hm.get("version"):
+                problems.append(f"house pin version {hm.get('version')} != meta pin version {pin_meta.get('version')}")
+            if pin_meta.get("sha256") and pin_meta["sha256"] != got:
+                problems.append("house pin content changed after pinning (sha mismatch)")
+            if not pin_meta.get("sha256"):
+                problems.append("house pin has no recorded sha256 (re-pin deliberately with `tb pin --upgrade`)")
+            if not any("house pin" in x for x in problems):
+                checks.append(f"house pin verified ({hm.get('id')}@{hm.get('version')})")
+        except Exception as e:
+            problems.append(f"house pin unreadable: {e}")
     for p in _proposal_paths(root):
         try:
             d = load_yaml(p)
@@ -682,6 +827,20 @@ def applicable_rules(rules: list[dict], step: str) -> list[dict]:
     return out
 
 
+def rules_for_step(root: Path, step: str) -> list[dict]:
+    """House rules + project overrides (project rule with the same id REPLACES the house rule)."""
+    house = _norm_rules(load_yaml(house_dir(root) / "rules.yml", default={}))
+    proj = _norm_rules(load_rules(root))
+    merged: dict[str, dict] = {}
+    order: list[str] = []
+    for r in house + proj:
+        rid = str(r.get("id", ""))
+        if rid not in merged:
+            order.append(rid)
+        merged[rid] = r
+    return applicable_rules([merged[i] for i in order], step)
+
+
 def load_profile(root: Path, profile_id: str) -> dict:
     p = house_dir(root) / "profiles" / f"{profile_id}.yml"
     if not p.is_file():
@@ -690,23 +849,51 @@ def load_profile(root: Path, profile_id: str) -> dict:
     return load_yaml(p)
 
 
-def pick_recipe(root: Path, step: str, profile_id: str | None) -> tuple[dict, str]:
-    recipes = [load_yaml(p) for p in sorted((house_dir(root) / "recipes").glob("*.yml"))]
-    recipes = [r for r in recipes if isinstance(r, dict) and step in (r.get("steps") or [])]
+STEP_ALIASES = {"motion-draft": "motion", "motion-final": "motion"}
+
+
+def normalize_step(step: str) -> str:
+    """Accept a recipe step key (motion) or a QM step id (shot:sq010/sh0020:motion-final)."""
+    s = step.rsplit(":", 1)[-1] if ":" in step else step
+    return STEP_ALIASES.get(s, s)
+
+
+def pick_recipe(root: Path, step: str, profile_id: str | None, recipe_id: str | None = None,
+                output: str | None = None) -> tuple[dict, str]:
+    step = normalize_step(step)
+    all_rec = [load_yaml(p) for p in sorted((house_dir(root) / "recipes").glob("*.yml"))]
+    all_rec = [r for r in all_rec if isinstance(r, dict)]
+    if recipe_id:
+        for r in all_rec:
+            if r.get("id") == recipe_id:
+                if step not in (r.get("steps") or []):
+                    raise TbError(f"recipe '{recipe_id}' does not serve step '{step}' (serves {r.get('steps')})")
+                if profile_id and r.get("model") != profile_id:
+                    raise TbError(f"recipe '{recipe_id}' uses profile '{r.get('model')}', not '{profile_id}'")
+                return r, str(r.get("model"))
+        raise TbError(f"no recipe with id '{recipe_id}' (have: {', '.join(str(r.get('id')) for r in all_rec)})")
+    recipes = [r for r in all_rec if step in (r.get("steps") or [])]
+    if output:
+        recipes = [r for r in recipes if r.get("output") == output]
     if not recipes:
-        raise TbError(f"no recipe for step '{step}' in house pack")
+        raise TbError(f"no recipe for step '{step}'"
+                      + (f" with output '{output}'" if output else "") + " in house pack")
     if profile_id:
         load_profile(root, profile_id)  # raises if unknown
-        for r in recipes:
-            if r.get("model") == profile_id:
-                return r, profile_id
-        have = ", ".join(sorted(str(r.get("model")) for r in recipes))
-        raise TbError(f"no recipe for step '{step}' with model profile '{profile_id}' (recipes: {have})")
-    want = DEFAULT_PROFILE.get(step)
-    for r in recipes:
-        if r.get("model") == want:
-            return r, want
-    return recipes[0], recipes[0].get("model")
+        recipes = [r for r in recipes if r.get("model") == profile_id]
+        if not recipes:
+            raise TbError(f"no recipe for step '{step}' with model profile '{profile_id}'"
+                          + (f" output '{output}'" if output else ""))
+    elif not output:
+        want = DEFAULT_PROFILE.get(step)
+        preferred = [r for r in recipes if r.get("model") == want]
+        if preferred:
+            recipes = preferred
+    if len(recipes) > 1:
+        opts = ", ".join(f"{r.get('id')}({r.get('model')}, {r.get('output', '?')})" for r in recipes)
+        raise TbError(f"ambiguous recipe for step '{step}' — pass --recipe or --output or --model ({opts})")
+    r = recipes[0]
+    return r, str(r.get("model"))
 
 
 def _body_without_negatives(prompt: str) -> str:
@@ -715,48 +902,60 @@ def _body_without_negatives(prompt: str) -> str:
     return prompt[:m.start()] if m else prompt
 
 
-def lint_prompt(root: Path, step: str, prompt: str, profile_id: str | None) -> tuple[list[str], list[str], dict | None]:
-    house_doc = load_yaml(house_dir(root) / "rules.yml", default={})
-    proj_doc = load_rules(root)
-    rules = applicable_rules(_norm_rules(house_doc), step) + applicable_rules(_norm_rules(proj_doc), step)
+def lint_prompt(root: Path, step: str, prompt: str, profile_id: str | None,
+                ctx: str = "") -> tuple[list[str], list[str], dict | None]:
+    step = normalize_step(step)
+    rules = rules_for_step(root, step)
     canon = load_canon(root)
     profile = load_profile(root, profile_id) if profile_id else None
     body = _body_without_negatives(prompt)
     errors: list[str] = []
     warnings: list[str] = []
 
-    def check_terms(terms, label):
+    def check_terms(terms, label, text):
         for term in terms or []:
             if not str(term).strip():
                 continue
-            if re.search(r"(?i)(?<![a-z0-9])" + re.escape(str(term)) + r"(?![a-z0-9])", body):
+            if re.search(r"(?i)(?<![a-z0-9])" + re.escape(str(term)) + r"(?![a-z0-9])", text):
                 errors.append(f"{label}: forbidden term '{term}'")
 
     for r in rules:
         enf = r.get("enforcement") or {}
         typ = enf.get("type")
         if typ == "forbid_terms":
-            check_terms(enf.get("terms"), f"rule {r.get('id')}")
+            text = prompt if str(enf.get("region", "body")) == "full" else body
+            check_terms(enf.get("terms"), f"rule {r.get('id')}", text)
         elif typ == "require_negative":
             whole = prompt.lower()
             for phrase in enf.get("phrases") or []:
                 if str(phrase).lower() not in whole:
                     errors.append(f"rule {r.get('id')}: missing required negative '{phrase}'")
     if profile:
-        check_terms(profile.get("forbid_terms"), f"profile {profile.get('id')}")
+        check_terms(profile.get("forbid_terms"), f"profile {profile.get('id')}", prompt)
     for f in canon.get("facts", []):
+        if not _scope_applies(f.get("scope"), ctx):
+            continue
         terms = list(f.get("forbid_terms") or [])
         if f.get("type") == "ban" and isinstance(f.get("terms"), list):
             terms += f["terms"]
         if terms:
-            check_terms(terms, f"canon {f.get('id')}")
+            check_terms(terms, f"canon {f.get('id')}", body)
     return errors, warnings, profile
 
 
-def _canon_slots(root: Path) -> dict:
+def _scope_applies(scope, ctx: str) -> bool:
+    s = str(scope or "production").strip()
+    if s in ("", "production", "global", "*"):
+        return True
+    return bool(ctx and (s == ctx or s == ctx.split(":", 1)[0] + ":*"))
+
+
+def _canon_slots(root: Path, ctx: str = "") -> dict:
     canon = load_canon(root)
     slots: dict[str, list[str]] = {"palette": [], "style": [], "scale": [], "negatives": [], "continuity": []}
     for f in canon.get("facts", []):
+        if not _scope_applies(f.get("scope"), ctx):
+            continue
         typ = str(f.get("type", "")).lower()
         st = str(f.get("statement", "")).strip()
         terms = f.get("forbid_terms") or (f.get("terms") if typ == "ban" else None) or []
@@ -836,23 +1035,38 @@ def _brief_slots(root: Path, step: str, asset: str | None, shot: str | None, bri
     return slots, ctx
 
 
+NO_RECIPE_STEPS = ("sheet", "voice", "brief", "slate", "stems", "score", "score-sheet", "qa", "handoff",
+                   "archive", "validate")
+
+
 def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, shot: str | None, brief: str,
-                slot_pairs: list[str] | None, as_json: bool) -> int:
+                slot_pairs: list[str] | None, as_json: bool, recipe_id: str | None = None,
+                output: str | None = None) -> int:
     meta = load_meta(root)
-    recipe, profile_id = pick_recipe(root, step, model)
+    step_key = normalize_step(step)
+    if step_key in NO_RECIPE_STEPS:
+        raise TbError(f"step '{step}' has no prompt recipe — voice uses TTS; slate/stems/score are audio; "
+                      "brief/sheet/qa/handoff/archive are not model prompts")
+    bslots, ctx = _brief_slots(root, step_key, asset, shot, brief)
+    recipe, profile_id = pick_recipe(root, step_key, model, recipe_id, output)
     profile = load_profile(root, profile_id)
-    slots: dict = {}
-    slots.update(_canon_slots(root))
-    bslots, ctx = _brief_slots(root, step, asset, shot, brief)
-    slots.update({k: v for k, v in bslots.items() if v})
-    slots.update(_parse_slots(slot_pairs))
-    # house defaults per recipe: negate readable text rule if recipe asks for it
-    neg = slots.get("negatives", "")
+    canon = _canon_slots(root, ctx)
+    user: dict = {k: v for k, v in bslots.items() if v}
+    user.update(_parse_slots(slot_pairs))
+    slots = dict(user)
+    # protected canon slots: canon wins for look/scale; negatives + continuity merge canon-first
+    for k in ("palette", "style", "scale"):
+        if canon.get(k):
+            slots[k] = canon[k]
+    neg_parts = [x for x in (canon.get("negatives", ""), user.get("negatives", "")) if str(x).strip()]
+    neg = ", ".join(neg_parts)
     if "no readable text" not in neg.lower():
         neg = (neg + ", " if neg else "") + "no readable text"
+    if neg.strip() == "no readable text":
+        neg = "no readable text, extra fingers, warped hands, watermark"
     slots["negatives"] = neg
-    if not slots.get("negatives", "").strip() or slots["negatives"].strip() == "no readable text":
-        slots["negatives"] = "no readable text, extra fingers, warped hands, watermark"
+    cont_parts = [x for x in (canon.get("continuity", ""), user.get("continuity", "")) if str(x).strip()]
+    slots["continuity"] = " ".join(cont_parts)
     tmpl = str(recipe.get("template", ""))
     prompt = tmpl
     for name in recipe.get("slots") or []:
@@ -864,26 +1078,28 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
     prompt = re.sub(r"\s+", " ", prompt).strip()
     prompt = re.sub(r"\.\s*\.", ".", prompt)
     prompt = prompt.replace(" .", "").strip()
-    errors, warnings, _ = lint_prompt(root, step, prompt, profile_id)
-    used_rules = [r.get("id") for r in
-                  applicable_rules(_norm_rules(load_yaml(house_dir(root) / "rules.yml", default={})), step)
-                  + applicable_rules(_norm_rules(load_rules(root)), step)]
+    errors, warnings, _ = lint_prompt(root, step_key, prompt, profile_id, ctx)
+    used_rules = [r.get("id") for r in rules_for_step(root, step_key)]
+    rule_ver = f"{(meta.get('house') or {}).get('id')}@{(meta.get('house') or {}).get('version')}"
+    prof_ver = f"{profile_id}@{profile.get('version', '0.1.0')}"
+    rec_ver = f"{recipe.get('id')}@{recipe.get('version', '0.1.0')}"
+    can_ver = f"v{meta.get('canon', {}).get('version', 0)}"
+    rules_rev = f"v{meta.get('rules_version', 0)}"
     prov = {
-        "step": step, "context": ctx or None, "house": f"{(meta.get('house') or {}).get('id')}@{(meta.get('house') or {}).get('version')}",
-        "profile": f"{profile_id}@{profile.get('version', '1.0') if profile.get('version') else '1.0'}",
-        "recipe": f"{recipe.get('id')}@{recipe.get('version', '1.0') if recipe.get('version') else '1.0'}",
-        "canon": f"v{meta.get('canon', {}).get('version', 0)}",
-        "rules": used_rules, "lint": {"errors": errors, "warnings": warnings},
+        "step": step_key, "context": ctx or None, "house": rule_ver,
+        "profile": prof_ver, "recipe": rec_ver, "canon": can_ver,
+        "project_rules": rules_rev, "rules": used_rules,
+        "lint": {"errors": errors, "warnings": warnings},
     }
-    append_event(root, "compile", step=step, profile=profile_id, recipe=recipe.get("id"),
-                 context=ctx, lint_ok=not errors)
+    append_event(root, "compile", step=step_key, profile=prof_ver, recipe=rec_ver, house=rule_ver,
+                 canon=can_ver, project_rules=rules_rev, rules=used_rules, context=ctx, lint_ok=not errors)
     if as_json:
         print(json.dumps({"prompt": prompt, "provenance": prov}, indent=2))
     else:
         print(prompt)
         print("\n--- TRUTHBOOK PROVENANCE ---")
-        print(f"step: {step} · context: {ctx or '—'} · house {prov['house']}")
-        print(f"profile: {prov['profile']} · recipe: {prov['recipe']} · canon {prov['canon']}")
+        print(f"step: {step_key} · context: {ctx or '—'} · house {rule_ver}")
+        print(f"profile: {prof_ver} · recipe: {rec_ver} · canon {can_ver} · project rules {rules_rev}")
         print(f"rules: {', '.join(used_rules) or '—'}")
         if errors:
             print("\nLINT ERRORS:")
@@ -892,9 +1108,11 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
     return 0 if not errors else 1
 
 
-def cmd_lint(root: Path, step: str, prompt: str, model: str | None, as_json: bool) -> int:
+def cmd_lint(root: Path, step: str, prompt: str, model: str | None, as_json: bool,
+             asset: str | None = None, shot: str | None = None) -> int:
     load_meta(root)
-    errors, warnings, _ = lint_prompt(root, step, prompt, model)
+    ctx = f"asset:{asset}" if asset else (f"shot:{shot}" if shot else "")
+    errors, warnings, _ = lint_prompt(root, step, prompt, model, ctx)
     if as_json:
         print(json.dumps({"ok": not errors, "errors": errors, "warnings": warnings}, indent=2))
     else:
@@ -914,7 +1132,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--json", action="store_true", help="machine-readable output where supported")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("init", help="create truthbook/ in the project and pin the house pack")
+    sub.add_parser("init", help="create truthbook/ in the project and pin the house pack (existing pin kept)")
+    pp = sub.add_parser("pin", help="show or deliberately upgrade the pinned house pack")
+    pp.add_argument("--upgrade", action="store_true")
+    pa = sub.add_parser("apply", help="retry applying an approved breakdown batch to QM")
+    pa.add_argument("pid")
     p = sub.add_parser("intake", help="write/read intake files (kickoff, questionnaire, answers)")
     p.add_argument("--kickoff"); p.add_argument("--questionnaire"); p.add_argument("--answers")
 
@@ -939,12 +1161,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--asset"); p.add_argument("--shot")
     p.add_argument("--brief", default="")
     p.add_argument("--slot", action="append", help="slot key=value (repeatable)")
+    p.add_argument("--recipe", help="recipe id (disambiguates multiple recipes for the step)")
+    p.add_argument("--output", help="recipe output media filter: still | clip")
     p.add_argument("--json", dest="json_sub", action="store_true")
 
     p = sub.add_parser("lint", help="lint a prompt against rules + canon (no compile)")
     p.add_argument("--step", required=True)
     p.add_argument("--prompt", required=True)
     p.add_argument("--model")
+    p.add_argument("--asset"); p.add_argument("--shot")
     p.add_argument("--json", dest="json_sub", action="store_true")
 
     p = sub.add_parser("log", help="append-only event log")
@@ -961,6 +1186,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "init":
             return cmd_init(root)
+        if args.cmd == "pin":
+            return cmd_pin(root, args.upgrade)
+        if args.cmd == "apply":
+            return cmd_apply(root, args.pid)
         if args.cmd == "intake":
             return cmd_intake(root, args.kickoff, args.questionnaire, args.answers)
         if args.cmd == "propose":
@@ -974,9 +1203,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "show":
             return cmd_show(root, args.section)
         if args.cmd == "compile":
-            return cmd_compile(root, args.step, args.model, args.asset, args.shot, args.brief, args.slot, as_json)
+            return cmd_compile(root, args.step, args.model, args.asset, args.shot, args.brief, args.slot, as_json,
+                               args.recipe, args.output)
         if args.cmd == "lint":
-            return cmd_lint(root, args.step, args.prompt, args.model, as_json)
+            return cmd_lint(root, args.step, args.prompt, args.model, as_json, args.asset, args.shot)
         if args.cmd == "log":
             return cmd_log(root, as_json)
         if args.cmd == "doctor":

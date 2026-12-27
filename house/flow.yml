@@ -2,6 +2,8 @@ schema_version: "1.0"
 flow:
   id: production-flow
   version: "0.1.0"
+  descriptive_only: true
+  note: "This flow is documentation of baseline assumptions; QM's operative template is versioned in qm.py / QM SPEC §5 (current starter@0.2)."
   summary: "Baseline production flow assumptions baked into the studio stack so every relaunch does not re-answer the same questions."
   phases:
     - key: development
@@ -33,7 +35,7 @@ flow:
     - "Emergent lessons become proposed rules with evidence, then approved versions — never silent prompt drift."
     - "One source of truth: ARK holds files/verdicts; QM holds the plan; TRUTHBOOK holds truth and how we do things."
   references:
-    qm_template: "quartermaster/qm.py TEMPLATE starter@0.1"
+    qm_template: "quartermaster/qm.py TEMPLATE starter@0.2 (operative; flow.yml is descriptive)"
     standard: "ark/STANDARD.md"
 status: canon
 source: "studio production method 2026-12-27"

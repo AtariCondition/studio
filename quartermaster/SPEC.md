@@ -1,6 +1,6 @@
 # QUARTERMASTER (QM) — specification
 
-Status: **v0.1 built** (2026-12-27). Working name; earlier alias "FLOW". Implementation: `qm.py`
+Status: **v0.1.11 built** (2026-12-27). Working name; earlier alias "FLOW". Implementation: `qm.py`
 (stdlib CLI, `qm-state.schema.json`, fixtures tests in `tests/`).
 Owns: the production plan view — phases, steps, unlocks, progress, stalls, handoff readiness.
 Does NOT own: file rules (ARK) or project truth/rules (TRUTHBOOK).
@@ -95,34 +95,59 @@ checklist only.
 
 ## 4. Gate kinds (v0.1)
 
-`attest` (human decision) · `file-exists` · `ark-validated` (ARK validate clean for target) ·
-`ark-published` (ARK product published, payload sha matches) · `ark-approved` (published + approved verdict
-in ARK verdicts) · `deliverable-verified` (ARK delivery package passes verification) ·
-`truthbook-approved` (`what`: `soul` | `canon` | `breakdown`, reads `truthbook/truthbook.json`). Gates read
-ARK/TRUTHBOOK on disk (ADR 0002); QM stores only the gate reference, never file-hygiene logic.
+`attest` (director decision) · `file-exists` · `ark-validated` (ARK validator clean for target level) ·
+`ark-published` · `ark-approved` (latest version per product for the gate's step/product; published package +
+approved verdict on its primary payload sha) · `deliverable-verified` (ARK delivery verifier passes; optional
+`package` field restricts to that package, e.g. `handoff`) · `truthbook-approved` (`what`: `soul` = soul
+approved; `canon` = canon version ≥ `min_version`; `breakdown` = an approved breakdown batch that was
+actually **applied** to QM — `qm_apply.status` in applied|not-needed). Gates read ARK/TRUTHBOOK on disk
+(ADR 0002); QM stores only the gate reference, never file-hygiene logic. QM reads the manifest's recorded
+sha but does not recompute payload hashes (ARK's validator/publisher own that).
 
-## 4b. How a step becomes done (no agent tick)
+## 4b. Done, starting, successors (three separate questions; no agent tick)
 
-- **System gates** are re-derived on every render/status from ARK on disk: a step flips done the moment its
-  gate checks true (e.g. `ark-approved` = published package + approved verdict on the selected payload;
-  `ark-validated` = ARK validator clean; `deliverable-verified` = recipient verifier passes). Nothing for an
-  agent to remember or tick; the evidence (payload path, sha256, verdict by/at/note) is recorded.
-- **Attest steps** are director-only decisions (`qm attest <id> --note`); agents cannot attest.
-- **Override** lets the director mark a file-gated step done with a note (recorded as override, undoable).
-- **Optional steps**: `qm optional <step> on|off` — optional steps are excluded from phase progress
-  denominators and never block later phases; they stay visible (badge "optional") and may still be done or
-  cancelled. Cancelling any step counts as resolved for gating.
+- **Completion condition**: a step is *eligible* to be done when its gate checks true on disk
+  (`ark-approved`, `ark-validated`, `deliverable-verified`, `truthbook-approved`, `file-exists`) or when
+  the director marks it (`attest`, `done` override). System gates are re-derived on every status/render;
+  evidence is attached (payload path, sha256, verdict by/at/note where available). Attestations and
+  overrides are persisted director events (`by: director`, `at`, optional note). Notes/reasons are
+  optional.
+- **Completion**: a step becomes `done` only when its completion condition is met **and its prerequisites
+  are resolved** (all earlier-phase required steps resolved + every `needs` id resolved). If the condition
+  is met while prerequisites are open, the step stays `locked` with gate_hint "completion condition met —
+  waiting on prerequisites"; it counts as done the moment prerequisites resolve. A passing gate/director
+  mark never counts out of order (fixed point over the phase/needs DAG).
+- **Starting**: a step is `actionable` when its prerequisites are resolved and its completion condition is
+  not yet met (gate hint says what is missing). `qm next` lists actionable steps only.
+- **Successors**: a step unblocks its successors once it is resolved — `done`, `cancelled`, or `optional`
+  (an optional step never blocks and is excluded from phase denominators).
+- **Undo**: `reopen` clears director marks only (attest/override/cancel); system-done evidence is changed at
+  its source (ARK verdict/package, TRUTHBOOK soul/canon/breakdown) and QM re-derives.
 
-The step template is expected to evolve with TRUTHBOOK + the first real project (see GitHub issue: template
-v0.1 → v0.2); QM asks/records additions and required-vs-optional as the work reveals them.
+The step template evolves with TRUTHBOOK + the first real project; additions and required-vs-optional are
+recorded as template versions (current: `starter@0.2`, §5).
 
 ## 4c. Plan expansion from TRUTHBOOK breakdown batches
 
-`qm expand --batch truthbook/breakdowns/p-NNNN.yml` (also run automatically when `tb approve` approves a
-breakdown and `.qm/qm.json` exists) expands an existing board idempotently: adds asset steps (sheet,
-design, voice for characters), scene score steps, and shot steps (brief → visual → slate → motion-draft →
-motion-final → qa → stems); shot `visual` gets `needs` on the scene's asset sheet + design steps, so
-keyframes lock until those characters/locations are done. Added steps carry `notes: from breakdown <id>`.
+`qm expand --batch truthbook/breakdowns/p-NNNN.yml` (also attempted automatically by `tb approve` for a
+breakdown batch; `tb apply <pid>` retries a failed attempt) reconciles the plan from an **approved** batch:
+
+- **Binding/validation before any mutation:** batch must carry `id` + `approved_at` (a proposed-only batch
+  is refused); `project_id` must match the project; `script_revision` must exist and match
+  `project.json.script_revision`; asset ids (`chr|prp|loc|fx-slug`), scene ids (`scNNN`), shot refs
+  (`sqNNN/shNNNN`) validated; scene asset references must be in the batch's assets or existing ARK assets.
+  Validation fails with no changes on any error.
+- **Add-only reconciliation (never removes):** adds missing asset steps (sheet, design, voice for
+  characters), scene score steps (score-sheet; score render sign-off attest), shot steps (brief → visual →
+  slate → motion-draft → motion-final → qa → stems), handoff, close archive/validate; shot `visual` needs
+  the shot brief + the scene's asset sheet+design steps (union across all scenes citing that shot);
+  `motion-final` needs visual + slate + motion-draft; `stems` needs motion-final + qa; `handoff` needs every
+  scene score step. On re-apply, existing steps get missing `needs` merged; nothing is deleted or renamed.
+  Added steps carry `notes: from breakdown <id>`.
+- **Applied status:** `qm expand` writes `qm_apply: {status: applied, at, result}` into the batch file
+  (in-project batches); `tb` records `apply_status` on the proposal. A failed expand leaves the proposal
+  approved but `apply_status: failed` and `tb approve` exits 1 — retry with `tb apply <id>`; never silently
+  claimed. `truthbook-approved/breakdown` passes only for an applied (or not-needed) batch.
 The core verb is CLI-only; any UI can expose it.
 
 ## 4d. Prerender visualizations (stills today, other types later)
@@ -134,35 +159,44 @@ viz types are separate ARK products (e.g. `visual/storyboard` vs `visual/animati
 new recipe/profile in TRUTHBOOK (keyed by output media) and, where the production wants it tracked, an
 extra step added by the template or a breakdown batch — no QM schema change.
 
-## 5. Production task template v0.1
+## 5. Production task template starter@0.2
 
 Anchored on standard production scheduling (WBS, stage gates, per-shot/asset rows, milestone/turnover
 deliverables) and ARK steps (`design|voice|visual|motion|sound|edit`) + scoping (asset/shot).
+Boards record the template version; templates evolve as versions (`starter@0.2`), never silently.
 
-| Stage | Task | Produces (ARK target) | Gate |
+| Stage | Step id | Gate | Needs |
 |---|---|---|---|
-| Development | Project brief & format | project.json + project.md | ark-validated + attest |
-| | Script revision locked | writing/script/vNNN/script.md | attest |
-| | Breakdown (scenes/beats/shots) | breakdown.json | ark-validated |
-| | Asset + cue roster | TRUTHBOOK entries/registry | attest |
-| | Production plan & budget | this QM board | attest |
-| Assets (per asset/entity) | Description sheet | TRUTHBOOK sheet | attest |
-| | Design/reference stills (per look) | asset `design` publish | ark-approved |
-| | Voice takes | asset `voice` publish | ark-approved |
-| Shots (per shot) | Shot brief + beat sheet | shot.json + brief.md | ark-validated |
-| | Storyboard/keyframes | shot `visual` publish | ark-approved |
-| | Shot audio slate (dialogue+foley, padded) | shot `sound` slate product | ark-approved |
-| | Motion draft (cheap pass) | work candidate | QA pass/attest |
-| | Motion final (baked sound) | shot `motion` publish `picture` | ark-approved |
-| | Shot QA (picture+sync+beats) | — | attest |
-| Finishing | Stems extraction (per shot) | shot `sound` publish `stems` | ark-approved |
-| | Score cue sheet (per scene) | TRUTHBOOK cue list | attest |
-| | Score render (per cue) | sequence-level target (ARK v1.1 pending) | ark-approved |
-| | Handoff package | deliverables (finals by scene + stems + score + shot list) | deliverable-verified |
-| Close | Archive + scratch prune check | — | ark-validated |
+| Development | `dev-kickoff` — kickoff/pitch → soul approved | truthbook-approved `soul` | — |
+| | `dev-brief` — project brief & format | ark-validated L1 | dev-kickoff |
+| | `dev-canon` — world canon approved | truthbook-approved `canon` (v≥1) | dev-kickoff |
+| | `dev-script` — script revision locked | attest | dev-canon |
+| | `dev-breakdown` — breakdown approved & applied to QM | truthbook-approved `breakdown` | dev-script |
+| | `dev-roster` — asset + cue roster | attest | dev-breakdown |
+| | `dev-plan` — production plan & budget | attest | dev-roster |
+| Assets (per asset) | `asset:<id>:sheet` — description sheet | attest | phase |
+| | `asset:<id>:design` — prerender visual / look reference | ark-approved (asset design, any product) | sheet |
+| | `asset:<id>:voice` — voice takes (chr only) | ark-approved (asset voice) | sheet |
+| Shots (per shot) | `shot:<sq>/<sh>:brief` | ark-validated L1 | phase |
+| | `shot:…:visual` — prerender visual (stills today) | ark-approved (shot visual) | brief |
+| | `shot:…:slate` — padded dialogue+foley slate | ark-approved (sound `slate`) | brief |
+| | `shot:…:motion-draft` — cheap pass | attest | visual |
+| | `shot:…:motion-final` — final clip baked sound | ark-approved (motion `picture`) | visual, slate, motion-draft |
+| | `shot:…:qa` — picture/sync/beats QA | attest | motion-final |
+| | `shot:…:stems` — stems extraction | ark-approved (sound `stems`) | motion-final, qa |
+| Finishing | `scene:<id>:score-sheet` — score cue sheet | attest | phase |
+| | `scene:<id>:score` — score render sign-off (per scene) | attest | score-sheet |
+| | `finish:handoff` — handoff package | deliverable-verified `package: handoff` | all scene score steps |
+| Close | `close:archive` — archive + scratch prune reviewed | attest | finish:handoff |
+| | `close:validate` — ARK L2 validation clean | ark-validated L2 | close:archive |
 
-Template is versioned; boards record the template version they were built from.
-"Done" for the flow = handoff package complete → a human editor can cut.
+Notes: a silent shot has no audio reference — cancel its `slate` step with a reason (cancelled resolves
+gates). ARK requires an approved draft record (bound to the exact still/audio pair) in
+`registries/drafts.json` before a generated motion final; a same-family promotion is allowed, cross-family
+needs the director's explicit `approved_model_switch`. Per-scene score publishes need a sequence-scope ARK
+target (an ARK v2 scope change per ARK §13; parked; previously listed as v1.1) — until then the per-scene
+score step is a director attestation. "Done" for the flow = handoff package verifies and all required steps
+are done → a human editor can cut.
 
 ## 6. Maintenance (ADR 0003)
 

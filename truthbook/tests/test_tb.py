@@ -153,10 +153,11 @@ class TestTruthbook(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("house.video.no-music", r.stdout)
         self.assertIn("soundtrack", r.stdout)
-        # naming it only in the negatives clause does not trip the lint
+        # region=full: naming music even inside the negatives clause is blocked
         r = tb("lint", "--step", "motion", "--prompt",
                "Slow push-in on Ava. Avoid: music, no readable text.", root=self.root)
-        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("house.video.no-music", r.stdout)
 
     def test_compile_uses_canon_profile_recipe_and_provenance(self):
         for payload in (
@@ -260,7 +261,7 @@ class TestTruthbook(unittest.TestCase):
         # re-expanding the same batch is idempotent
         r = qm("expand", "--batch", str(batch), root=self.root)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("added 0 step(s)", r.stdout)
+        self.assertIn("added 0 · updated 0", r.stdout)
         # board still renders and QM doctor stays healthy
         self.assertEqual(qm("doctor", root=self.root).returncode, 0)
         self.assertEqual(qm("board", root=self.root).returncode, 0)
@@ -298,6 +299,149 @@ class TestTruthbook(unittest.TestCase):
         self.assertEqual(st["state"], "done")
         self.assertEqual(st["how"], "system")
         self.assertEqual(st["resolution"]["gate"], "truthbook-approved")
+
+
+    # ---- round-1 greybeard fixes
+    def test_house_pin_is_immutable_and_verified(self):
+        pin = self.root / "truthbook/_house/house.json"
+        meta = json.loads((self.root / "truthbook/truthbook.json").read_text())
+        self.assertTrue(meta["house"].get("sha256"))
+        # re-running init must NOT replace the pin
+        before = (self.root / "truthbook/_house/rules.yml").read_text()
+        (self.root / "truthbook/_house/rules.yml").write_text(before + "\n# local marker\n")
+        r = tb("init", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("pin kept (immutable)", r.stdout)
+        self.assertIn("local marker", (self.root / "truthbook/_house/rules.yml").read_text())
+        # doctor catches pin tampering
+        r = tb("doctor", "--json", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(any("house pin content changed" in p for p in json.loads(r.stdout)["problems"]))
+        # deliberate upgrade restores and re-pins
+        r = tb("pin", "--upgrade", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(tb("doctor", "--json", root=self.root).returncode, 0)
+
+    def test_approval_records_approver(self):
+        pid = self._propose("soul", "Soul text.")
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        prop = yaml.safe_load((self.root / f"truthbook/proposals/{pid}.yml").read_text())
+        self.assertEqual(prop["approved_by"], "director")
+        meta = json.loads((self.root / "truthbook/truthbook.json").read_text())
+        self.assertEqual(meta["soul"]["approved_by"], "director")
+        p2 = self._propose("fact", {"id": "x", "statement": "A fact."})
+        self.assertEqual(tb("approve", p2, root=self.root).returncode, 0)
+        canon = yaml.safe_load((self.root / "truthbook/canon.yml").read_text())
+        self.assertEqual(canon["facts"][0]["approved_by"], "director")
+
+    def test_project_rule_overrides_house_rule_by_id(self):
+        pid = self._propose("rule", {
+            "id": "house.video.no-music",
+            "statement": "This film allows the word music in its body; only 'soundtrack' is forbidden.",
+            "scope": {"kind": "step", "steps": ["motion"]},
+            "enforcement": {"type": "forbid_terms", "terms": ["soundtrack"]},
+        })
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        r = tb("lint", "--step", "motion", "--prompt", "Slow push-in; music swells. Avoid: no readable text.",
+               root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = tb("lint", "--step", "motion", "--prompt", "Slow push-in; soundtrack swells. Avoid: no readable text.",
+               root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("house.video.no-music", r.stdout)
+
+    def test_canon_scope_filtering_and_protected_slots(self):
+        for payload in (
+            {"id": "palette", "type": "palette", "statement": "production amber and teal", "scope": "production"},
+            {"id": "scale-ava", "type": "scale", "statement": "coupe roof at Ava shoulder", "scope": "asset:chr-ava"},
+            {"id": "scale-jill", "type": "scale", "statement": "Jill is 5 ft 7", "scope": "asset:chr-jill"},
+        ):
+            pid = self._propose("fact", payload)
+            self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        # asset context includes only production + that asset's facts
+        r = tb("compile", "--step", "visual", "--asset", "chr-ava", "--json",
+               "--brief", json.dumps({"action": "delta", "palette": "brief red palette"}),
+               root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        p = json.loads(r.stdout)["prompt"]
+        self.assertIn("production amber and teal", p)
+        self.assertNotIn("brief red palette", p)          # canon wins over brief
+        self.assertIn("coupe roof at Ava shoulder", p)
+        self.assertNotIn("Jill is 5 ft 7", p)
+        # no-context compile excludes asset-scoped facts
+        r = tb("compile", "--step", "motion", "--brief", "subject: Ava", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("production amber and teal", r.stdout)
+        self.assertNotIn("coupe roof at Ava shoulder", r.stdout)
+
+    def test_recipe_selection_by_output_and_recipe_id_and_qm_step_alias(self):
+        r = tb("compile", "--step", "visual", "--output", "still", "--model", "flux-3-klein",
+               "--brief", "subject: x", "--json", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(json.loads(r.stdout)["provenance"]["recipe"].split("@")[0], "still-edit")
+        r = tb("compile", "--step", "visual", "--recipe", "still-final", "--brief", "subject: x", "--json",
+               root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(json.loads(r.stdout)["provenance"]["profile"].split("@")[0], "gpt-image-2")
+        # QM step id is accepted
+        r = tb("compile", "--step", "shot:sq010/sh0020:motion-final", "--brief", "subject: x", "--json",
+               root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(json.loads(r.stdout)["provenance"]["step"], "motion")
+        # steps without prompt recipes fail clearly
+        r = tb("compile", "--step", "asset:chr-ava:voice", "--brief", "x", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no prompt recipe", r.stderr)
+
+    def test_breakdown_binding_validation_and_retryable_apply(self):
+        self.assertEqual(qm("init", root=self.root).returncode, 0)
+        # unknown asset reference rejected at propose
+        bad = {"assets": [{"asset_id": "chr-jill"}],
+               "scenes": [{"scene_id": "sc001", "assets": ["chr-ghost"], "shots": []}]}
+        r = tb("propose", "breakdown", "--json", json.dumps(bad), root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("references asset 'chr-ghost'", r.stderr)
+        # bad shot id rejected
+        bad2 = {"assets": [{"asset_id": "chr-jill"}],
+                "scenes": [{"scene_id": "sc001", "assets": ["chr-jill"],
+                            "shots": [{"sequence_id": "sq1", "shot_id": "x"}]}]}
+        r = tb("propose", "breakdown", "--json", json.dumps(bad2), root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("invalid shot reference", r.stderr)
+        # good batch
+        good = {"assets": [{"asset_id": "chr-jill", "type": "chr"}],
+                "scenes": [{"scene_id": "sc001", "assets": ["chr-jill"],
+                            "shots": [{"sequence_id": "sq001", "shot_id": "sh0001"}]}]}
+        pid = self._propose("breakdown", good)
+        prop = yaml.safe_load((self.root / f"truthbook/proposals/{pid}.yml").read_text())
+        self.assertEqual(prop["payload"]["project_id"], "example-project")
+        self.assertEqual(prop["payload"]["script_revision"], "v001")
+        # simulate QM failure: corrupt qm.json so expand fails
+        st_path = self.root / ".qm/qm.json"
+        saved = st_path.read_text()
+        st_path.write_text("{broken")
+        r = tb("approve", pid, "--note", "ok", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        prop = yaml.safe_load((self.root / f"truthbook/proposals/{pid}.yml").read_text())
+        self.assertEqual(prop["apply_status"], "failed")
+        batch = yaml.safe_load((self.root / f"truthbook/breakdowns/{pid}.yml").read_text())
+        self.assertEqual(batch["qm_apply"]["status"], "failed")
+        # retry after restoring
+        st_path.write_text(saved)
+        r = tb("apply", pid, root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        batch = yaml.safe_load((self.root / f"truthbook/breakdowns/{pid}.yml").read_text())
+        self.assertEqual(batch["qm_apply"]["status"], "applied")
+        prop = yaml.safe_load((self.root / f"truthbook/proposals/{pid}.yml").read_text())
+        self.assertEqual(prop["apply_status"], "applied")
+        # script revision mismatch blocks expansion
+        st = json.loads(st_path.read_text())
+        proj = json.loads((self.root / "project.json").read_text())
+        proj["script_revision"] = "v002"
+        (self.root / "project.json").write_text(json.dumps(proj))
+        r = qm("expand", "--batch", str(self.root / f"truthbook/breakdowns/{pid}.yml"), root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("targets script", r.stderr)
 
 
 if __name__ == "__main__":

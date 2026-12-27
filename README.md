@@ -7,9 +7,9 @@ assumptions.
 | Tool | Role | Status |
 |---|---|---|
 | **ARK** (`ark/`) | The kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries. *"Stored in the ark."* | **v1.0 shipped** (84 + 5 tests) |
-| **QUARTERMASTER / QM** (`quartermaster/`) | The plan — phases, steps, unlocks, progress, stalls, handoff readiness, expandable from breakdown batches. *"On the QM board."* | **v0.1.10 built** (18 tests) |
-| **TRUTHBOOK** (`truthbook/`) | The truth & how we do things — soul, world canon (incl. scale), rules, model profiles, prompt recipes, intake → breakdown batches, compile + lint. *"It's in the book."* | **v0.1 built** (16 tests) |
-| **HOUSE** (`house/`) | Studio-wide best-practice pack — house rules, model profiles, prompt recipes, baseline production flow. Pinned into each project's `truthbook/_house` at init. | **v0.1.0** |
+| **QUARTERMASTER / QM** (`quartermaster/`) | The plan — phases, steps, unlocks, progress, stalls, handoff readiness, expandable from breakdown batches. *"On the QM board."* | **v0.1.11 built** (20 tests) |
+| **TRUTHBOOK** (`truthbook/`) | The truth & how we do things — soul, world canon (incl. scale), rules, model profiles, prompt recipes, intake → breakdown batches, compile + lint. *"It's in the book."* | **v0.1.1 built** (22 tests) |
+| **HOUSE** (`house/`) | Studio-wide best-practice pack — house rules, model profiles, prompt recipes, baseline production flow. Pinned into each project's `truthbook/_house` at init. | **v0.1.1** |
 
 - **Development rules:** [`docs/DEV-GUIDE.md`](docs/DEV-GUIDE.md) — read before writing code.
 - **Decisions:** [`docs/adr/`](docs/adr/).
@@ -43,15 +43,15 @@ python3 run_tests.py                      # everything (scaffold + ARK + QM + TR
 python3 -m unittest discover -s tests     # scaffold
 python3 ark/examples/run_tests.py         # ARK validator (84)
 python3 ark/examples/test_publish.py      # ARK publisher (5)
-cd quartermaster && python3 -m unittest discover -s tests   # QM (18)
-cd truthbook && python3 -m unittest discover -s tests       # TRUTHBOOK (16)
+cd quartermaster && python3 -m unittest discover -s tests   # QM (20)
+cd truthbook && python3 -m unittest discover -s tests       # TRUTHBOOK (22)
 ```
 
 ## A production in one page (scratch copy example)
 
 ```bash
 cp -r ark/examples/example-project /tmp/p
-python3 quartermaster/qm.py --root /tmp/p init     # plan from template starter v0.1
+python3 quartermaster/qm.py --root /tmp/p init     # plan from template starter@0.2
 python3 truthbook/tb.py    --root /tmp/p init      # book + pinned house pack
 
 python3 truthbook/tb.py --root /tmp/p intake --kickoff @notes.md

@@ -1,5 +1,26 @@
 # Studio changelog
 
+## 2026-12-27 — PRODUCTION-SPEC v0.2 (greybeard round 1 fixes)
+
+- Spec + code fixes for the 5 blocker groups from `docs/reviews/2026-12-27-production-spec-round1.md`:
+  - Authority/write paths by record type; approver recorded (`approved_by: director`); verdict-before-publish
+    flow; rejection = blocked verdict, history retained (no filesystem tombstone).
+  - Bootstrap minimum tree specified; breakdown batches bound to project + script revision, validated
+    (ids/refs/shots), applied status explicit/retryable (`tb apply`, `qm_apply`); `qm expand` add-only
+    reconciliation merging missing needs; template `starter@0.2` adds `dev-kickoff`/`dev-canon` gates and
+    `dev-breakdown` requires an applied batch; done now requires prerequisites (fixed point over DAG).
+  - Shot chain: `motion-final` needs visual+slate+motion-draft and gates product `picture`; `stems` needs
+    QA; slate cancel for silent shots; per-scene score = attest (sequence scope is ARK v2); handoff gates
+    `package: handoff` and needs scene scores; `close:archive` attest + `close:validate` L2.
+  - House pin immutable + sha256 verified, `tb pin --upgrade`; `flow.yml` marked descriptive; project rules
+    override house by id; canon scope filtering; protected canon slots; recipes carry `output`/`version`/
+    `continuity`; recipe selection by `--recipe`/`--output`; lint `region: full` for motion audio bans;
+    compile provenance adds project-rules version; QM-step-id compile mapping; clear no-recipe errors.
+  - Prerender viz: representable vs configurable stated; named product gates + recipe selection work now.
+- Tests: QM 20/20, TRUTHBOOK 22/22, ARK 84+5, scaffold 7. House pack v0.1.1; template `starter@0.2`.
+- Minors fixed: cross-refs, latest-version-per-product selection, optional notes/evidence wording,
+  Needs-you/Stalls scoped to reference UI, ARK v2 score scope, worked example labelled smoke test.
+
 The repo was clean-rewritten on 2026-12-27 into the final package layout (ARK kernel, QM, TRUTHBOOK, house
 pack, skill, docs). Full per-commit history remains in git log; per-tool changes live in each tool's
 `CHANGELOG.md`. Current state of the package:

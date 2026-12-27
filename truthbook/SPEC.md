@@ -1,6 +1,6 @@
 # TRUTHBOOK — specification
 
-Status: **v0.1 built** (2026-12-27; core CLI/store/house pack/compile+lint, 16/16 tests); concept agreed at v0.2.
+Status: **v0.1.1 built** (2026-12-27; core CLI/store/house pack/compile+lint, 22/22 tests); concept agreed at v0.2.
 Core is headless; the studio web views are an optional enhancement (§0, §7b). Working name; earlier alias "HOUSE RULES" / "production bible".
 Owns: how we do things on this project — project soul, world canon, department rules, references with
 metadata, the instructions agents/workers execute to the generative models, and the intake → breakdown path.
@@ -84,37 +84,80 @@ the anchor list. Model profiles separately record known scale pitfalls.
 ## 5. Agent & worker rules (back-end)
 
 Rules are versioned records with: `id`, `statement`, `rationale`, `scope`, `enforcement`, `status`
-(proposed → canon → retired), `source` (run/asset/lesson), `evidence`, dates.
+(proposed → canon → retired), `source` (run/asset/lesson), `evidence`, `approved_at`, `approved_by`,
+`proposal`.
 
-- **Scopes / layering:** studio-wide house rules (all projects) → model profiles (per model/provider: known
-  quirks, prompt syntax, what confuses it) → department/step rules (props, lighting, character sheets,
-  motion…) → project overrides (this film's canon). `compile prompt` applies the layers in order and the
-  lint checks the result.
+- **Layering & precedence:** house rules (studio-wide) → project rules (`truthbook/rules.yml`). A project
+  rule with the **same id REPLACES the house rule** (override); other project rules are added. Applicability
+  to a step: `scope.kind: studio` applies everywhere; `scope.kind: step` applies when the step is in
+  `scope.steps`; `scope.kind: model` when listed. Model profiles are separate data (per-model prompt style,
+  caps, forbidden terms, pose/scale guidance, pitfalls) and are NOT rule overrides.
+- **Canon scope:** every canon fact has `scope` — `production` (default, applies everywhere),
+  `asset:<asset_id>` (only when compiling/linting that asset context), `shot:<sq>/<sh>` (only that shot).
+  `compile`/`lint` filter canon facts by the context (`--asset`/`--shot`); asset-scoped facts never leak
+  into another asset or a context-free prompt.
+- **Protected slots:** canon-derived slots (`palette`, `style`, `scale`, `continuity`, canon banned terms)
+  cannot be overridden by the brief or `--slot`: canon wins for palette/style/scale; negatives and
+  continuity are merged canon-first. Brief/`--slot` can set free slots (subject, action, camera, dialogue,
+  framing, lighting, preset, etc.).
 - **Enforcement kinds:**
-  - `forbid_terms`: e.g. motion/video prompts never contain music/score/soundtrack/song; no text in image.
-  - `needs`/`caps`: one physical prop beat per clip; max N characters per frame.
-  - `recipe`: slot template (prompt skeleton) per step/model; model-specific prompt optimization lives here.
-  - `pose` / `staging`: "for <model>, choose poses that won't confuse it" (e.g. crossed arms, hands near
-    face, profile-only turns) — guidance the agent checks when writing the prompt or picking a keyframe.
-  - `must` / `prefer` notes the agent must respect when drafting prompts.
-- **Model specificity is first-class:** each model has a profile (prompt style, negative syntax, limits,
-  pose/staging pitfalls, audio behaviour). Prompt recipes are keyed by model + step.
+  - `forbid_terms{terms, region}`: lexical check. `region: body` (default) checks the text before any
+    `Avoid:`/`Negative:` clause; `region: full` checks the whole prompt (e.g. motion audio bans must not
+    appear even in negatives — a model can latch onto named concepts). Model-profile `forbid_terms` are
+    checked over the full prompt.
+  - `require_negative{phrases}`: phrase must appear anywhere in the prompt (e.g. "no readable text").
+  - `caps` (`one physical prop beat per clip`, `one speaker per clip`, audio length = clip length): these
+    are crew/render checks, not lint; the crew verifies against the profile caps and the gate/receipt.
+  - `pose` / `staging`, `must` / `prefer`: guidance the agent respects when drafting prompts or picking
+    keyframes/references; checked by the crew/director review, not by lint.
+- **Lint is lexical only:** a clean lint means no forbidden terms/canon bans/required negatives violated;
+  it does not prove semantic correctness, pose safety, lip-sync or audio padding. Those are crew checks
+  against the profile + render parameters + the QM gate/verdict.
+- **Aesthetic direction & exceptions:** the director speaks intent; conflicting requests become a proposal
+  (canon/rule amendment) or a **labelled exception** recorded in the shot brief/step note and reviewed with
+  the asset verdict — the rule itself stays canon.
+- **Recipes & selection:** a recipe is `{id, version, model, steps, output, description, template, slots,
+  status}` (`output`: `still | clip | …`). `compile` selects by step key (accepting QM step ids — the part
+  after the last `:` is normalized, `motion-draft`/`motion-final` → `motion`), then narrows by `--model`
+  profile, `--output` media and `--recipe <id>`; ambiguous matches error with the candidate list. Steps
+  without a prompt recipe (`sheet`, `voice`, `brief`, `slate`, `stems`, `score`, `qa`, `handoff`,
+  `archive`) are refused with a clear message (voice is TTS, slate/stems/score are audio, brief/sheet are
+  not model prompts).
+- **Model specificity is first-class:** each model has a profile (`kind`, `models`, `prompt_style`, `caps`,
+  `forbid_terms`, `pose_guidance`, `scale_guidance`, `pitfalls`, `recipes`). Prompt optimization is keyed
+  by model + step + output.
 - **Emergent rules:** agents/workers propose rules from experience — e.g. after a failed clip, a proposal
   "for <model> avoid <X>: observed on <asset>, <evidence>". Proposals are reviewed; approval makes a new
   version. Rejected stays rejected. The director sees proposals in the book; routine rules are backstage.
-- **Prompt provenance:** every prompt sent to a model records the truthbook rule versions + model profile
-  version used, so changing a rule is deliberate and old outputs stay reproducible.
+- **Prompt provenance — what compile records vs what the run receipt records:** `compile` prints and logs
+  provenance: house id@version, profile id@version, recipe id@version, canon version, project-rules
+  version, applied rule ids, context, lint result (the compile event log stores these fields, not the
+  prompt text). The **ARK run receipt** is authoritative for the exact prompt text, model route, params,
+  inputs and outputs. Linking the truthbook provenance onto the ARK run receipt is pending (§7b) — until
+  then the compile log + receipt pair is the record. Every generated still/motion prompt goes through
+  `tb compile` (or an imported/legacy record explicitly labelled with equivalent write-up; no silent
+  hand-written prompts); voice/score paths are not compile-covered.
 
 ## 6. Breakdown → plan expansion (QM + ARK)
 
 After the script is approved, a **breakdown pass** turns prose into structured production facts:
 - "Jill is going to her sister Megan's house" → characters `jill`, `megan`; location `megans-house`; scene
-  `s01`; props/wardrobe questions; TRUTHBOOK entries seeded (descriptions, relationships).
-- ARK gets asset records/placeholders; QM gets steps with `needs` edges so the board shows the dependencies
-  (asset:jill:sheet, asset:megan:sheet, location:megans-house:design → shot:s01/s01:visual).
-- **Batch proposals:** the breakdown output lands as a reviewable batch (what was inferred, what is new,
-  what changed) — approved together, then QM expands and ARK placeholders are created. No silent plan growth;
-  further passes as the project moves (new scene → new batch).
+  `s01`; props/wardrobe questions; ARK asset descriptions seeded (the asset sheet lives in ARK
+  `assets/<id>/asset.json` `description` + `asset.md`; truthbook canon may carry related project facts but
+  is not a second copy of the sheet).
+- **Batch proposal:** `tb propose breakdown` validates asset ids (`chr|prp|loc|fx-slug`), scene ids
+  (`scNNN`), shot refs (`sqNNN/shNNNN`), scene asset references (must be in batch assets), uniqueness, and
+  binds the batch to `project_id` + the project's current `script_revision`. Approval records
+  `approved_at`/`approved_by: director`, writes `truthbook/breakdowns/p-NNNN.yml`, then tries to apply it to
+  QM (`qm expand`). A failed apply is explicit and retryable: `apply_status: failed` on the proposal,
+  `qm_apply: {status: failed, error}` in the batch, exit 1; `tb apply <pid>` retries. `applied` / `failed`
+  / `not-needed` (no QM board) are the only statuses; `truthbook-approved/breakdown` only passes for an
+  applied (or not-needed) batch.
+- **ARK materialization & validation:** the crew creates `assets/<id>/asset.json` + `asset.md` placeholders
+  and the shot records (`sequences/sqNNN/shots/shNNNN/shot.json`) for the batch, reconciles
+  `breakdown.json` scene/beat/shot membership both ways, and runs `ark/validate.py --level L1` before
+  relying on the board for asset/shot work. QM expansion is add-only reconciliation: it adds missing steps
+  and merges missing `needs`; it never deletes, and a batch targeting an older script revision is refused.
 
 ## 6b. Aesthetic rules & the director's interface (intent, not prompts)
 
@@ -138,18 +181,23 @@ scratch audio), a **previz clip** (low-cost video blocking), a **turntable** of 
 **contact sheet**, a 3D blockout render, or a camera-path diagram. The stack is shaped so those slot in
 without breaking the book or the plan:
 
-- **Recipes and profiles are keyed by output type, not by step name.** A recipe declares the media it
-  produces (`output: still | clip | frameset | sheet …`) and the model profile declares its `kind`
-  (image/video/frameset). Supporting a new viz type = adding a profile + recipe for that step
-  (e.g. a `motion-animatic` recipe used on a `visual` step); `compile`/`lint` and provenance work unchanged.
+- **Recipes and profiles are selected by output media + step + model.** A recipe declares
+  `output: still | clip | frameset | …` and the model profile declares `kind`; `tb compile` narrows by
+  `--output`, `--model` and `--recipe <id>` (ambiguity errors with candidates). Supporting a new viz type =
+  adding a profile + recipe (e.g. `motion-animatic` on a `visual` step) and selecting it by `--recipe` or
+  `--output`; compile/lint/provenance unchanged.
 - **ARK already carries any media type.** `visual`/`design` publishes hold images, video, or framesets, and
   approval is registry/hash-based whatever the payload is. Alternate visualization types are separate
   **products** (e.g. `visual/storyboard` vs `visual/animatic`), never versions of each other.
-- **QM gates stay media-agnostic.** `ark-approved` on an asset/shot step passes when any approved product
-  for that step exists; a template/batch can add a distinct step (e.g. `shot:…:animatic`, optional or
-  required) when the production adopts a new type. No schema change required.
+- **QM gates are media-agnostic and product-selectable.** `ark-approved` on an asset/shot step passes when
+  any approved product for that step exists, or for a named product when the gate sets `product`. What is
+  **representable today**: gate `product`, recipe `output`/`--recipe`, ARK media kinds. What is **not yet
+  CLI-configurable**: breakdown-batch expansion only creates the fixed asset/shot template steps — adding an
+  extra visualization row (e.g. `shot:…:animatic`) currently needs a template version (or a future
+  batch `extra_steps` field / `qm add` verb; see §7b open items). No ARK schema change is needed for
+  existing media kinds; a genuinely new media/scope contract would be an ARK spec change (v2 scope).
 - **Book language:** describe the step as "pre-render visualization" in prose/descriptions; the current
-  template's `desc` says "storyboard / keyframes" as today's instance, not a limit.
+  template's `desc` says "prerender visual (keyframes)" as today's instance, not a limit.
 
 ## 7. Out of scope / boundaries
 
@@ -157,31 +205,43 @@ without breaking the book or the plan:
 - No steps/scheduling/progress tracking (QM owns it; the book only reports approval status that QM gates on).
 - No asset bytes or deliverables (ARK owns them; the book links by productRef + sha256).
 
-## 7b. Built in v0.1 (what exists now)
+## 7b. Built in v0.1.1 (what exists now)
 
-- **Store:** `<ark_root>/truthbook/` — `truthbook.json` (meta: schema 1.0, house pin, soul/canon/rules versions),
-  `soul.md`, `canon.yml`, `rules.yml`, `refs.yml`, `intake/{kickoff,questionnaire,answers}.md`,
-  `proposals/p-NNNN.yml`, `breakdowns/p-NNNN.yml` (approved batches), `truthbook.events.jsonl`, and
-  `_house/` (pinned copy of the studio house pack at init — projects are self-contained/reproducible).
-- **CLI (`truthbook/tb.py`):** `init`, `intake`, `propose <soul|fact|rule|breakdown>`, `approve`, `reject`,
-  `status`, `show`, `compile`, `lint`, `log`, `doctor`; `--json` on status/log/doctor/compile/lint; exit 0/1/2.
-  Agents propose; only `approve` writes canon/soul/rules/breakdowns; rejected proposals stay rejected.
-- **House pack (`house/` at the studio repo root, copied to `_house`):** `rules.yml` (10 studio rules), `profiles/`
-  (`flux-3-klein`, `flux-2-klein`, `gpt-image-2`, `minimax-h3`, `ltx25`), `recipes/` (`still-sketch`,
-  `still-edit`, `still-final`, `motion-lipsync`, `motion-animate`), `flow.yml` (baseline production flow
-  assumptions), `house.json` (id `house`, version `0.1.0`).
-- **Compile + lint:** `tb compile --step S [--model P] [--asset ID | --shot SQ/SH] --brief ...` fills a recipe
-  with brief + canon (palette/style/scale/ban terms) + ARK asset record/shot brief, lints forbidden terms
-  (house + project + profile + canon bans) and required negatives, and prints provenance (profile, recipe,
-  house, canon version, rule ids). Dry run only — it does not render or spend money.
-- **QM integration:** `qm expand --batch truthbook/breakdowns/p-NNNN.yml` adds asset/scene/shot steps + `needs`
-  edges (shot visual needs the scene assets' sheet+design); `tb approve` of a breakdown auto-expands an
-  existing QM board; new gate kind `truthbook-approved` (`what`: soul | canon | breakdown).
-- **Tests:** `truthbook/tests/test_tb.py` — 16/16; `quartermaster/tests/test_qm.py` — 18/18.
-- **Optional enhancement, not built:** studio.lucasai.fyi views/forms/tabs (issue #7), intake rendered as a
-  web form, inline chat widgets; per-asset sheet facts in truthbook; ARK placeholder creation from a batch
-  (crew does it by hand now); prompt provenance stored on run receipts. None of these are required to use
-  the core.
+- **Store:** `<ark_root>/truthbook/` — `truthbook.json` (meta: schema 1.0, house pin {id, version, sha256},
+  soul/canon/rules versions), `soul.md`, `canon.yml`, `rules.yml`, `refs.yml`,
+  `intake/{kickoff,questionnaire,answers}.md`, `proposals/p-NNNN.yml`, `breakdowns/p-NNNN.yml` (approved
+  batches + `qm_apply`), `truthbook.events.jsonl`, and `_house/` (immutable pinned copy of the studio house
+  pack). `init` never replaces an existing pin; `tb pin --upgrade` is the explicit upgrade path; `doctor`
+  verifies pin version + sha256 (and soul sha vs approval, duplicate canon ids, proposal readability).
+  Approval records carry `approved_at` + `approved_by: director` (the operating convention — this is a
+  local single-operator tool, not an authentication system).
+- **CLI (`truthbook/tb.py`):** `init`, `pin [--upgrade]`, `intake`, `propose <soul|fact|rule|breakdown>`,
+  `approve`, `reject`, `apply <pid>` (retry a failed batch apply), `status`, `show`, `compile`, `lint`, `log`,
+  `doctor`; `--json` on status/log/doctor/compile/lint; exit 0/1/2. Agents propose; only `approve` writes
+  canon/soul/rules/breakdowns; rejected proposals stay rejected.
+- **House pack (`house/` at the studio repo root, copied to `_house`):** `rules.yml` (10 studio rules;
+  `house.video.no-music` checks the full prompt), `profiles/` (`flux-3-klein`, `flux-2-klein`,
+  `gpt-image-2`, `minimax-h3`, `ltx25`), `recipes/` (`still-sketch`, `still-edit`, `still-final`,
+  `motion-lipsync`, `motion-animate`; each has `version`, `output`, `continuity` slot), `flow.yml`
+  (baseline production flow — descriptive only; QM's template is versioned in `qm.py`/QM SPEC §5),
+  `house.json` (id `house`, version `0.1.1`).
+- **Compile + lint:** `tb compile --step S [--model P] [--recipe R | --output still|clip] [--asset ID |
+  --shot SQ/SH] --brief ... [--slot k=v]` accepts recipe step keys or QM step ids; canon wins over
+  brief/`--slot` for palette/style/scale; negatives + continuity merge canon-first; scope-filtered canon;
+  recipes consume `continuity`; lint checks forbidden terms (house + project override + profile + canon
+  bans; rule `region` body|full) and required negatives; provenance includes house, profile@version,
+  recipe@version, canon version, project-rules version, rule ids, context, lint; compile event logs the
+  same fields. Dry run only — no render, no spend.
+- **QM integration:** `qm expand --batch truthbook/breakdowns/p-NNNN.yml` (approved batch required; project +
+  script-revision bound; validated; add-only reconciliation merging missing `needs`, union of scene assets
+  per shot; marks `qm_apply: applied`); `tb approve` attempts it automatically (failure → exit 1,
+  `apply_status: failed`, retry `tb apply`); gate `truthbook-approved` (`soul` | `canon` | `breakdown`;
+  breakdown requires applied/not-needed).
+- **Tests:** `truthbook/tests/test_tb.py` — 22/22; `quartermaster/tests/test_qm.py` — 20/20.
+- **Open items (not built, optional/next):** studio.lucasai.fyi views/forms/tabs (issue #7); ARK
+  placeholder creation from a batch (crew does it by hand; now specified in §6); per-asset sheet entries as
+  truthbook facts (sheets live in ARK asset records); linking truthbook provenance onto ARK run receipts;
+  breakdown-batch `extra_steps` / `qm add` for extra visualization rows (currently template-version work).
 
 ## 8. Maintenance (ADR 0003)
 

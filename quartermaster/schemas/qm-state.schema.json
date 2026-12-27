@@ -44,6 +44,7 @@
               "kind": {"enum": ["attest", "ark-validated", "ark-published", "ark-approved", "file-exists", "deliverable-verified", "truthbook-approved"]},
               "what": {"enum": ["soul", "canon", "breakdown"]},
               "min_version": {"type": "integer", "minimum": 1},
+              "package": {"type": "string"},
               "level": {"enum": ["L1", "L2"]},
               "scope": {"enum": ["asset", "shot"]},
               "asset_id": {"type": "string"},

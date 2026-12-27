@@ -1,5 +1,26 @@
 # Changelog — TRUTHBOOK
 
+## v0.1.1 — 2026-12-27 (spec round-1 fixes)
+- Immutable house pin: `tb init` never replaces existing `_house`; meta records `house.sha256`; `doctor`
+  verifies version+sha; missing/mismatched pin is an error (no silent fallback); `tb pin [--upgrade]` is
+  the deliberate upgrade path.
+- Approval records carry `approved_by: director` (proposals, soul meta, canon facts, rules, batches).
+- Breakdown batches bind `project_id` + `script_revision`; validate asset/scene/shot ids, uniqueness and
+  scene-asset references before propose; approval records `apply_status`; failed `qm expand` now exits 1
+  and stays retryable via new `tb apply <pid>`; batch carries `qm_apply` status.
+- Rules: project rule with the same id replaces the house rule; canon facts filtered by scope
+  (`production` / `asset:<id>` / `shot:<sq>/<sh>`); protected canon slots (palette/style/scale win over
+  brief/--slot; negatives + continuity merge canon-first).
+- Lint: rule `enforcement.region` (`body` default, `full` for house motion audio ban); profile
+  `forbid_terms` checked on the full prompt; `lint --asset/--shot` for context scoping.
+- Recipes: `version`, `output` (still/clip), `continuity` slot consumed by templates; selection by
+  `--recipe`, `--output`, `--model` with ambiguity errors; compile accepts QM step ids and refuses
+  no-recipe steps (voice/slate/stems/score/brief/sheet) clearly; provenance adds project-rules version,
+  profile/recipe versions, rule ids; compile event logs provenance fields (not prompt text).
+- House pack v0.1.1 (versioned profiles/recipes, motion audio ban region full).
+- Tests: 22/22 (added pin immutability/tamper, approver, rule override, canon scope/protected slots,
+  recipe selection/aliases, batch binding/retry/mismatch).
+
 ## v0.1 — 2026-12-27 (first build)
 - `truthbook/tb.py` — store init (pins `_house/`), intake files, proposal cards (soul | fact | rule |
   breakdown), director approve/reject, status/show/log/doctor, `compile` (recipe + canon + ARK asset/shot +

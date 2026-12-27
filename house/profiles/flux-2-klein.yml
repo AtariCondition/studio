@@ -1,27 +1,41 @@
-schema_version: "1.0"
+schema_version: '1.0'
 id: flux-2-klein
-title: "FLUX-2 klein (DeepInfra sketch / text-to-image)"
+title: FLUX-2 klein (DeepInfra sketch / text-to-image)
 kind: image
 provider: deepinfra
-models: [black-forest-labs/FLUX-2-klein-9b]
-cost_note: "~$0.015 per sketch; variants 1-4"
+models:
+- black-forest-labs/FLUX-2-klein-9b
+cost_note: ~$0.015 per sketch; variants 1-4
 prompt_style:
-  order: [subject, action, setting, composition, lighting, camera, palette, medium, text, negatives]
+  order:
+  - subject
+  - action
+  - setting
+  - composition
+  - lighting
+  - camera
+  - palette
+  - medium
+  - text
+  - negatives
   notes:
-    - "One tight paragraph (~70-95 words)."
-    - "Era / subculture briefs must name actual garments, never just the decade label."
-    - "Name the trope the nouns imply (catalogue look vs supercar glamour) rather than defaulting."
-caps: {variants: 4}
+  - One tight paragraph (~70-95 words).
+  - Era / subculture briefs must name actual garments, never just the decade label.
+  - Name the trope the nouns imply (catalogue look vs supercar glamour) rather than defaulting.
+caps:
+  variants: 4
 forbid_terms: []
 pose_guidance:
-  - "Standing upright, both feet on the ground, one hand resting flat, other arm relaxed — explicit and simple."
-  - "No hand-in-pocket, no crossed legs, no hands near faces."
-  - "Head-to-mid-thigh or head-to-knee framing."
+- Standing upright, both feet on the ground, one hand resting flat, other arm relaxed — explicit and simple.
+- No hand-in-pocket, no crossed legs, no hands near faces.
+- Head-to-mid-thigh or head-to-knee framing.
 scale_guidance:
-  - "If a person and a vehicle/prop share the frame, say the comparison ('hood at her waist')."
+- If a person and a vehicle/prop share the frame, say the comparison ('hood at her waist').
 pitfalls:
-  - "Do not leave limb count to inference."
-  - "Legible text on tees/patches is always gibberish; brief abstract emblems, 'no readable text'."
-recipes: [still-sketch]
+- Do not leave limb count to inference.
+- Legible text on tees/patches is always gibberish; brief abstract emblems, 'no readable text'.
+recipes:
+- still-sketch
 status: canon
-source: "media-ladder"
+source: media-ladder
+version: 0.1.0

@@ -1,81 +1,145 @@
-schema_version: "1.0"
+schema_version: '1.0'
 rules:
-  - id: house.video.no-music
-    statement: "Never put music, score, soundtrack or song in a video/motion prompt. Score is composed separately in finishing and never baked into a shot."
-    rationale: "Generated audio music is unlicensed and unusable; original score is its own deliverable. Verified lesson: video models happily hallucinate a music bed if you mention it."
-    scope: {kind: step, steps: [motion]}
-    enforcement: {type: forbid_terms, terms: [music, musical, score, soundtrack, song]}
-    status: canon
-    source: "studio policy; media-ladder"
-
-  - id: house.video.lip-sync-dialogue
-    statement: "Lip-sync is on for every dialogue shot; turn it off only for ambience/foley-only tracks (never for a spoken line)."
-    rationale: "The lip-sync model is the only route that matches the recorded cast voice; a non-lip-sync path leaves the mouth wrong for dialogue."
-    scope: {kind: step, steps: [motion]}
-    enforcement: {type: must, check: lip_sync_for_dialogue}
-    status: canon
-    source: "studio policy; media-ladder"
-
-  - id: house.motion.one-prop-beat
-    statement: "One physical prop beat per clip. Split multi-beat action across clips."
-    rationale: "LTX-2.5 stacking four beats (puff, hood slap, line, wink) lost the wink; H3 and LTX keep timing better with one clear physical beat."
-    scope: {kind: step, steps: [motion]}
-    enforcement: {type: cap, max_physical_prop_beats: 1}
-    status: canon
-    source: "verified run 2026-12-27 (skater2 LTX-2.5 test); media-ladder"
-
-  - id: house.motion.audio-length
-    statement: "Audio length = clip length. Pad the dialogue/foley bed with silence lead and tail to the full clip duration."
-    rationale: "A lip-sync model sees the audio you hand it: an audio file that stops early leaves the model guessing and the mouth keeps moving. Padded 6.0 s bed fixed the H3 talk-tail."
-    scope: {kind: step, steps: [motion]}
-    enforcement: {type: must, check: audio_padded_to_clip}
-    status: canon
-    source: "verified run 2026-12-26 (H3 padded audio test); media-ladder"
-
-  - id: house.motion.one-speaker
-    statement: "One speaker per clip; two speakers in a scene are two separate shots cut together, never one clip. Talking shots use a single-face still."
-    rationale: "The lip-sync model inherits whatever voice the audio carries and picks a mouth from the still; two faces or two voices invites the wrong-mouth failure."
-    scope: {kind: step, steps: [motion]}
-    enforcement: {type: cap, max_speakers_per_clip: 1}
-    status: canon
-    source: "media-ladder cast/voice sheet"
-
-  - id: house.image.no-readable-text
-    statement: "No readable text/lettering in generated images or clips. Brief an abstract geometric emblem and add 'no readable text' to negatives."
-    rationale: "Models cannot reproduce real trademarks or legible lettering; sketch-tier lettering is always gibberish."
-    scope: {kind: step, steps: [sketch, design, visual, motion]}
-    enforcement: {type: require_negative, phrases: ["no readable text"]}
-    status: canon
-    source: "media-ladder"
-
-  - id: house.image.anatomy-anchors
-    statement: "Name the arms and legs you want; avoid hands in pockets, crossed legs and hands near faces on fast sketch models; frame head-to-mid-thigh or head-to-knee."
-    rationale: "Fast open models fail on limbs that overlap or hide; one clean limb line beats a dramatic full-body pose."
-    scope: {kind: step, steps: [sketch, design, visual]}
-    enforcement: {type: guidance}
-    status: canon
-    source: "media-ladder anatomy guardrails"
-
-  - id: house.scale.repeat-anchors
-    statement: "Repeat scale anchors for recurring people and objects (height, real size, comparison) in every shot prompt that shows them; never leave relative size to inference."
-    rationale: "Video and image models drift on scale between shots (doors bigger than people, props changing size); structured truthbook scale facts fix it."
-    scope: {kind: studio}
-    enforcement: {type: guidance}
-    status: canon
-    source: "JAY 2026-12-27 (video model scale consistency)"
-
-  - id: house.aspect.inherit
-    statement: "Output aspect = input still aspect. A portrait still yields a portrait clip; shoot landscape stills for landscape clips."
-    rationale: "Video routes follow the first frame / reference framing; mismatched aspect crops or letterboxes unpredictably."
-    scope: {kind: step, steps: [motion]}
-    enforcement: {type: guidance}
-    status: canon
-    source: "media-ladder"
-
-  - id: house.motion.single-beat-verify
-    statement: "Verify a clip before delivery: 2 fps contact sheet for lips/settle/camera/pose, plus a transcript to confirm the voice survived."
-    rationale: "A single frame cannot tell talk from a still smile; paid renders should be checked before approval."
-    scope: {kind: studio}
-    enforcement: {type: guidance}
-    status: canon
-    source: "media-ladder"
+- id: house.video.no-music
+  statement: Never put music, score, soundtrack or song in a video/motion prompt. Score is composed separately
+    in finishing and never baked into a shot.
+  rationale: 'Generated audio music is unlicensed and unusable; original score is its own deliverable.
+    Verified lesson: video models happily hallucinate a music bed if you mention it.'
+  scope:
+    kind: step
+    steps:
+    - motion
+  enforcement:
+    type: forbid_terms
+    terms:
+    - music
+    - musical
+    - score
+    - soundtrack
+    - song
+    region: full
+  status: canon
+  source: studio policy; media-ladder
+- id: house.video.lip-sync-dialogue
+  statement: Lip-sync is on for every dialogue shot; turn it off only for ambience/foley-only tracks (never
+    for a spoken line).
+  rationale: The lip-sync model is the only route that matches the recorded cast voice; a non-lip-sync
+    path leaves the mouth wrong for dialogue.
+  scope:
+    kind: step
+    steps:
+    - motion
+  enforcement:
+    type: must
+    check: lip_sync_for_dialogue
+  status: canon
+  source: studio policy; media-ladder
+- id: house.motion.one-prop-beat
+  statement: One physical prop beat per clip. Split multi-beat action across clips.
+  rationale: LTX-2.5 stacking four beats (puff, hood slap, line, wink) lost the wink; H3 and LTX keep
+    timing better with one clear physical beat.
+  scope:
+    kind: step
+    steps:
+    - motion
+  enforcement:
+    type: cap
+    max_physical_prop_beats: 1
+  status: canon
+  source: verified run 2026-12-27 (skater2 LTX-2.5 test); media-ladder
+- id: house.motion.audio-length
+  statement: Audio length = clip length. Pad the dialogue/foley bed with silence lead and tail to the
+    full clip duration.
+  rationale: 'A lip-sync model sees the audio you hand it: an audio file that stops early leaves the model
+    guessing and the mouth keeps moving. Padded 6.0 s bed fixed the H3 talk-tail.'
+  scope:
+    kind: step
+    steps:
+    - motion
+  enforcement:
+    type: must
+    check: audio_padded_to_clip
+  status: canon
+  source: verified run 2026-12-26 (H3 padded audio test); media-ladder
+- id: house.motion.one-speaker
+  statement: One speaker per clip; two speakers in a scene are two separate shots cut together, never
+    one clip. Talking shots use a single-face still.
+  rationale: The lip-sync model inherits whatever voice the audio carries and picks a mouth from the still;
+    two faces or two voices invites the wrong-mouth failure.
+  scope:
+    kind: step
+    steps:
+    - motion
+  enforcement:
+    type: cap
+    max_speakers_per_clip: 1
+  status: canon
+  source: media-ladder cast/voice sheet
+- id: house.image.no-readable-text
+  statement: No readable text/lettering in generated images or clips. Brief an abstract geometric emblem
+    and add 'no readable text' to negatives.
+  rationale: Models cannot reproduce real trademarks or legible lettering; sketch-tier lettering is always
+    gibberish.
+  scope:
+    kind: step
+    steps:
+    - sketch
+    - design
+    - visual
+    - motion
+  enforcement:
+    type: require_negative
+    phrases:
+    - no readable text
+  status: canon
+  source: media-ladder
+- id: house.image.anatomy-anchors
+  statement: Name the arms and legs you want; avoid hands in pockets, crossed legs and hands near faces
+    on fast sketch models; frame head-to-mid-thigh or head-to-knee.
+  rationale: Fast open models fail on limbs that overlap or hide; one clean limb line beats a dramatic
+    full-body pose.
+  scope:
+    kind: step
+    steps:
+    - sketch
+    - design
+    - visual
+  enforcement:
+    type: guidance
+  status: canon
+  source: media-ladder anatomy guardrails
+- id: house.scale.repeat-anchors
+  statement: Repeat scale anchors for recurring people and objects (height, real size, comparison) in
+    every shot prompt that shows them; never leave relative size to inference.
+  rationale: Video and image models drift on scale between shots (doors bigger than people, props changing
+    size); structured truthbook scale facts fix it.
+  scope:
+    kind: studio
+  enforcement:
+    type: guidance
+  status: canon
+  source: JAY 2026-12-27 (video model scale consistency)
+- id: house.aspect.inherit
+  statement: Output aspect = input still aspect. A portrait still yields a portrait clip; shoot landscape
+    stills for landscape clips.
+  rationale: Video routes follow the first frame / reference framing; mismatched aspect crops or letterboxes
+    unpredictably.
+  scope:
+    kind: step
+    steps:
+    - motion
+  enforcement:
+    type: guidance
+  status: canon
+  source: media-ladder
+- id: house.motion.single-beat-verify
+  statement: 'Verify a clip before delivery: 2 fps contact sheet for lips/settle/camera/pose, plus a transcript
+    to confirm the voice survived.'
+  rationale: A single frame cannot tell talk from a still smile; paid renders should be checked before
+    approval.
+  scope:
+    kind: studio
+  enforcement:
+    type: guidance
+  status: canon
+  source: media-ladder
