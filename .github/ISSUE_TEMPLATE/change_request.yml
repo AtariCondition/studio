@@ -1,0 +1,30 @@
+name: Change request
+description: Change something that already exists (behaviour, rule, schema, name, workflow order).
+title: "[Change] "
+labels: ["type:change"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [ark, quartermaster, truthbook, studio package, skills, docs]
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: What exists now
+    validations:
+      required: true
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What should change and why
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source (chat date / card / conversation)
+    validations:
+      required: false

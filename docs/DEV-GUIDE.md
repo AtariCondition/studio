@@ -79,7 +79,10 @@ acceptance (supersede with a new ADR). Cards hold conversation; ADRs hold the du
 
 ## 9. Process
 
-- Every piece of work has a Kanban card on `ai-media` (Mode: plan-only unless build is approved).
+- **Development tracking for Production Studio lives in GitHub Issues** on `AtariCondition/studio`
+  (private): feature requests, change requests, feedback/parked ideas, bugs use the issue templates and
+  labels (`type:*`, `area:*`, `status:parked`). Issues are the durable backlog; close with the commit/PR
+  that implements them. Kanban cards on `ai-media` stay for chat work and cross-project coordination.
 - Thin vertical slice first per tool: smallest end-to-end thing that works (e.g. QM v0.1 = checklist from
   one template + one file-watch gate), then expand.
 - Timebox; if stuck twice, escalate with specifics. No project (film) folders are created without Jay's

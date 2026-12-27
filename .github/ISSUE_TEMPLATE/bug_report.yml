@@ -1,0 +1,25 @@
+name: Bug report
+description: Something behaves wrongly (tool error, wrong gate result, broken layout).
+title: "[Bug] "
+labels: ["type:bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [ark, quartermaster, truthbook, studio package, skills, docs]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      placeholder: Command/action, expected result, actual result (include error text).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+    validations:
+      required: false

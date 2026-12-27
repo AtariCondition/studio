@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Licensing enquiry
+    url: https://github.com/AtariCondition/studio/issues/new?labels=licensing
+    about: Commercial licence or partnership (this repo is BSL 1.1); the issue is public, no email needed.

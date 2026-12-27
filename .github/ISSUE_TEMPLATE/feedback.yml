@@ -1,0 +1,25 @@
+name: Feedback / parked idea
+description: An observation, reaction, or idea to revisit later — not yet a feature or change.
+title: "[Feedback] "
+labels: ["type:feedback"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [ark, quartermaster, truthbook, studio package, skills, docs, overall production system]
+    validations:
+      required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: Note
+      placeholder: What did you notice? What idea did it spark?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source (chat date / card / conversation)
+    validations:
+      required: false
