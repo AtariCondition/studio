@@ -1,5 +1,26 @@
 # Changelog — QUARTERMASTER
 
+## v0.1 — 2026-12-27
+- Built `qm.py` CLI (Python stdlib + jsonschema optional): `init/status/next/doctor/attest/done/edit/
+  cancel/reopen/board`, `--root`, `--json`; exit codes 0/1/2/3.
+- State: `<ark_root>/.qm/qm.json` (schema_version 1.0) under an OS advisory lock `.qm/.lock`, atomic
+  temp+rename writes, append-only `qm.events.jsonl`; `schemas/qm-state.schema.json`; `doctor` self-check.
+- Template "starter" v0.1 projected from ARK entities (assets, shots, scenes): 5 development steps,
+  per-asset sheet/design(/voice for chr), per-shot brief/visual/slate/motion-draft/motion-final/qa/stems,
+  per-scene score-sheet/score, handoff, close.
+- Gates read ARK on disk (read-only): `ark-validated` (ARK validate.py --json L1/L2), `ark-approved`
+  (publish package primary payload + approved verdict in registries/verdicts.json, latest version, any
+  product unless named), `ark-published`, `file-exists`, `deliverable-verified` (verify_delivery.py),
+  `attest` (needs note). Locking: earlier phases + `needs`; cancelled counts resolved; override requires note.
+- Serverless inline board: `qm board` writes `.qm/board.html` — static HTML (no script/server), tabs as
+  sections (Needs you / phases / Stalls), progress bar, phase chips, friendly banner; buttons use
+  `data-hermes-send` prompts mapped to the CLI (`QM: mark done <id>`, `QM: edit <id> — `,
+  `QM: cancel <id> reason: `). Works in the Hermes webapp anywhere.
+- Hygiene verified: ARK L1/L2 stay clean with `.qm/` present; QM never writes ARK publish/deliverables/
+  registries. Tests: 12/12 (init/state schema, ARK-still-valid after actions + board, gates read ARK and
+  flip when verdict revoked, phase locking + attest, override, cancel/reopen/edit events, doctor healthy +
+  detects unknown schema/orphan needs, lock busy exit 3, board static actionable HTML, next, no-ARK-root exit 2).
+
 ## Unreleased
 - Spec draft v0.1 (this repo): views (Checklist / Needs you / Stalls), gate kinds, production task template
   v0.1, maintenance rules. Not built yet.

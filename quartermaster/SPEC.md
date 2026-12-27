@@ -1,6 +1,7 @@
 # QUARTERMASTER (QM) — specification
 
-Status: **draft v0.1** (not built). Working name; earlier alias "FLOW".
+Status: **v0.1 built** (2026-12-27). Working name; earlier alias "FLOW". Implementation: `qm.py`
+(stdlib CLI, `qm-state.schema.json`, fixtures tests in `tests/`).
 Owns: the production plan view — phases, steps, unlocks, progress, stalls, handoff readiness.
 Does NOT own: file rules (ARK) or project truth/rules (TRUTHBOOK).
 

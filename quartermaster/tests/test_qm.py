@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Tests for QUARTERMASTER v0.1 (qm.py) against scratch copies of the ARK example project."""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+QM_DIR = HERE.parent
+STUDIO = QM_DIR.parent
+QM = QM_DIR / "qm.py"
+ARK = STUDIO / "ark"
+VALIDATE = ARK / "validate.py"
+EXAMPLE = ARK / "examples" / "example-project"
+
+
+def qm(*args: str, root: Path | None = None):
+    cmd = [sys.executable, str(QM)]
+    if root is not None:
+        cmd += ["--root", str(root)]
+    cmd += list(args)
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def fresh() -> tuple[Path, Path]:
+    tmp = Path(tempfile.mkdtemp(prefix="qm-test-"))
+    root = tmp / "p"
+    shutil.copytree(EXAMPLE, root)
+    return tmp, root
+
+
+def load_state(root: Path) -> dict:
+    return json.loads((root / ".qm" / "qm.json").read_text())
+
+
+def save_state(root: Path, st: dict) -> None:
+    (root / ".qm" / "qm.json").write_text(json.dumps(st, indent=2, sort_keys=True) + "\n")
+
+
+def ark_validate(root: Path, level: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(VALIDATE), str(root), "--level", level], capture_output=True, text=True)
+
+
+class TestQm(unittest.TestCase):
+    def setUp(self):
+        self.tmp, self.root = fresh()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    # ---- init / discovery / template
+    def test_init_projects_steps_from_ark_entities(self):
+        r = qm("init", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        st = load_state(self.root)
+        self.assertEqual(st["schema_version"], "1.0")
+        ids = {s["id"] for s in st["steps"]}
+        for want in ("dev-brief", "asset:chr-ava:sheet", "asset:chr-ava:design", "asset:chr-ava:voice",
+                     "shot:sq010/sh0020:brief", "shot:sq010/sh0020:visual", "shot:sq010/sh0020:slate",
+                     "shot:sq010/sh0020:motion-final", "shot:sq010/sh0020:stems",
+                     "scene:sc010:score-sheet", "finish:handoff", "close:archive"):
+            self.assertIn(want, ids)
+        # a prop/location asset would not get a voice step; chr does
+        self.assertIn("asset:chr-ava:voice", ids)
+        self.assertTrue((self.root / ".qm" / "qm.json").is_file())
+        self.assertTrue((self.root / ".qm" / "qm.events.jsonl").is_file())
+        r2 = qm("init", root=self.root)
+        self.assertEqual(r2.returncode, 1, "second init must refuse")
+
+    def test_state_matches_schema(self):
+        qm("init", root=self.root)
+        try:
+            import jsonschema  # type: ignore
+        except ImportError:
+            self.skipTest("jsonschema not installed")
+        schema = json.loads((QM_DIR / "schemas" / "qm-state.schema.json").read_text())
+        jsonschema.validate(load_state(self.root), schema)
+
+    # ---- hygiene: QM never breaks ARK
+    def test_ark_still_valid_after_init_board_and_actions(self):
+        self.assertEqual(qm("init", root=self.root).returncode, 0)
+        self.assertEqual(qm("board", root=self.root).returncode, 0)
+        self.assertEqual(qm("attest", "dev-script", "--note", "script locked", root=self.root).returncode, 0)
+        self.assertEqual(qm("edit", "dev-script", "--title", "Script locked (v001)", root=self.root).returncode, 0)
+        self.assertEqual(qm("cancel", "close:archive", "--reason", "not needed for pilot", root=self.root).returncode, 0)
+        for lvl in ("L1", "L2"):
+            r = ark_validate(self.root, lvl)
+            self.assertEqual(r.returncode, 0, f"ARK {lvl} broken by QM: {r.stdout}")
+
+    # ---- gates read ARK
+    def test_gate_reads_ark_publish_and_verdict(self):
+        qm("init", root=self.root)
+        r = qm("--json", "status", root=self.root)
+        st = json.loads(r.stdout)["status"]
+        self.assertEqual(st["asset:chr-ava:design"]["state"], "done")  # approved publish in ARK
+        self.assertEqual(st["shot:sq010/sh0020:motion-final"]["state"], "done")
+        self.assertEqual(st["finish:handoff"]["state"], "done")  # delivery verified by ARK
+        # now revoke the verdict in ARK → gate flips back to not-done
+        vp = self.root / "registries" / "verdicts.json"
+        v = json.loads(vp.read_text())
+        mf = json.loads((self.root / "assets/chr-ava/publish/design/look-90s-skater/v001/manifest.json").read_text())
+        sha = [p["sha256"] for p in mf["payloads"] if p["role"] == "primary"][0]
+        v["entries"].pop(sha)
+        vp.write_text(json.dumps(v, indent=2))
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(st["asset:chr-ava:design"]["state"], "done")
+        self.assertIn("no approved verdict", st["asset:chr-ava:design"].get("gate_hint", ""))
+
+    def test_lock_until_earlier_phases_done(self):
+        qm("init", root=self.root)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["asset:chr-ava:sheet"]["state"], "locked")
+        self.assertIn("development", st["asset:chr-ava:sheet"]["reason"])
+        # clear development: dev-script + dev-roster + dev-plan (dev-brief/dev-breakdown done via ARK validate)
+        self.assertEqual(qm("attest", "dev-script", "--note", "script v001 locked", root=self.root).returncode, 0)
+        self.assertEqual(qm("attest", "dev-roster", "--note", "roster agreed", root=self.root).returncode, 0)
+        self.assertEqual(qm("attest", "dev-plan", "--note", "plan ok", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["asset:chr-ava:sheet"]["state"], "actionable")
+        # sheet is attest → done only by attest with note
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 2)
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", "--note", "character sheet approved", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["asset:chr-ava:sheet"]["state"], "done")
+
+    def test_override_requires_note_and_is_recorded(self):
+        qm("init", root=self.root)
+        # slate has no ARK publish/slate product → gate unmet; override with a note
+        r = qm("done", "shot:sq010/sh0020:slate", "--note", "manual override ok", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        st = load_state(self.root)
+        s = next(x for x in st["steps"] if x["id"] == "shot:sq010/sh0020:slate")
+        self.assertEqual(s["done_override"]["note"], "manual override ok")
+        r2 = qm("done", "shot:sq010/sh0020:stems", root=self.root)
+        self.assertEqual(r2.returncode, 2)  # file-gated step needs a note
+
+    def test_cancel_reopen_edit_and_events(self):
+        qm("init", root=self.root)
+        self.assertEqual(qm("cancel", "asset:chr-ava:voice", "--reason", "no voice for this cut", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["asset:chr-ava:voice"]["state"], "cancelled")
+        self.assertEqual(qm("reopen", "asset:chr-ava:voice", root=self.root).returncode, 0)
+        self.assertEqual(qm("edit", "dev-plan", "--note", "budget $50", root=self.root).returncode, 0)
+        lines = [json.loads(x) for x in (self.root / ".qm" / "qm.events.jsonl").read_text().splitlines() if x.strip()]
+        events = [l["event"] for l in lines]
+        for ev in ("init", "cancel", "reopen", "edit"):
+            self.assertIn(ev, events)
+        self.assertEqual(qm("cancel", "dev-plan", root=self.root).returncode, 2)  # reason required
+
+    # ---- doctor
+    def test_doctor_healthy_and_detects_problems(self):
+        qm("init", root=self.root)
+        r = qm("doctor", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("doctor: healthy", r.stdout)
+        # unknown schema version → refuse / problem
+        p = self.root / ".qm" / "qm.json"
+        st = load_state(self.root)
+        st["schema_version"] = "2.0"
+        p.write_text(json.dumps(st))
+        r = qm("doctor", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        # orphan needs → problem (restore schema first)
+        st["schema_version"] = "1.0"
+        st["steps"][0]["needs"] = ["ghost-step"]
+        p.write_text(json.dumps(st))
+        r = qm("doctor", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("needs unknown step", r.stdout)
+
+    # ---- lock busy → exit 3
+    def test_state_lock_busy_exit_3(self):
+        qm("init", root=self.root)
+        lock = self.root / ".qm" / ".lock"
+        fd = os.open(str(lock), os.O_RDWR | os.O_CREAT)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            r = qm("cancel", "dev-plan", "--reason", "x", root=self.root)
+            self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+            self.assertIn("lock busy", r.stderr)
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    # ---- board render
+    def test_board_html_is_static_inline_and_actionable(self):
+        qm("init", root=self.root)
+        r = qm("board", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        htmlf = self.root / ".qm" / "board.html"
+        self.assertTrue(htmlf.is_file())
+        h = htmlf.read_text()
+        for needle in ("QUARTERMASTER", "Needs you", "Stalls", "data-hermes-send", "QM: mark done",
+                       "QM: edit", "QM: cancel", "Development", "locked"):
+            self.assertIn(needle, h)
+        self.assertNotIn("<script", h.lower())
+        self.assertNotIn("http://", h)
+        # custom out path works
+        out = self.root / "custom-board.html"
+        self.assertEqual(qm("board", "--out", str(out), root=self.root).returncode, 0)
+        self.assertTrue(out.is_file())
+        # ARK still clean with the board present
+        self.assertEqual(ark_validate(self.root, "L2").returncode, 0)
+
+    def test_next_lists_actionable_only(self):
+        qm("init", root=self.root)
+        r = qm("--json", "next", root=self.root)
+        self.assertEqual(r.returncode, 0)
+        ids = [x["id"] for x in json.loads(r.stdout)["next"]]
+        self.assertEqual(ids, ["dev-script", "dev-roster"])
+
+    # ---- no ARK root found
+    def test_outside_any_ark_root_exits_2(self):
+        tmp = Path(tempfile.mkdtemp(prefix="qm-empty-"))
+        try:
+            r = subprocess.run([sys.executable, str(QM), "status"], capture_output=True, text=True, cwd=tmp)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("no ARK project root", r.stderr)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
