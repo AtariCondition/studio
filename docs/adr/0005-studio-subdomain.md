@@ -21,6 +21,10 @@ a separate **studio.lucasai.fyi subdomain** because the studio is not really a m
   existing Cloudflare tunnel + host gate auth (same operator cookie model as the admin page), NOT as a route
   inside lucasai.fyi main pages. DNS/tunnel + gate changes go through the normal deploy approval flow
   (`hermes-host-ops request-deploy` → approved on admin).
+- Step click → **new chat primed for that step**: the studio app should own this (create a new Hermes
+  session/chat seeded with the step's brief, project root and required references, and open it). Inline chat
+  widgets cannot: the srcdoc iframe only exposes window.hermes.send (prompt to the current chat) — no
+  new-chat/tab API.
 - This is the first real slice of the parked SaaS-access idea (issue #5 → superseded by the web-app issue).
 
 ## Consequences
