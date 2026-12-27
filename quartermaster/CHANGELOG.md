@@ -1,5 +1,13 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.5 (2026-12-27)
+- Row layout: step id badge moved to the left (title-like metadata); template steps now carry a `desc`
+  one-line description (e.g. sheet: "tells reference models what the character looks like") rendered as the
+  subtitle instead of only the gate hint; `desc` allowed in qm-state schema.
+- Step notes re-added as OPTIONAL: each actionable row has a `note (optional)` input (also used as optional
+  remove reason), shown as `note: …` once saved; CLI `qm edit --note` still available. No required notes.
+- Tests: 18/18.
+
 ## Unreleased — v0.1.4 (2026-12-27)
 - Row UX simplified: buttons are **done** / **remove**; once clicked the row freezes showing "done (unsaved)"
   or "marked remove (unsaved)" with **undo**; no note/reason inputs (notes optional via CLI --note); edit-note

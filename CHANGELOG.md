@@ -12,3 +12,5 @@
   SPEC §4b (how done is decided, no agent tick); 18/18 tests.
 - QM v0.1.4: board row UX — done / remove buttons, frozen row + undo while drafted, no required notes,
   edit-note removed; CLI notes/reasons optional; 18/18 tests.
+- QM v0.1.5: step id badge left + template desc subtitles; optional note input restored (notes optional);
+  18/18 tests.

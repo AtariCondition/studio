@@ -37,7 +37,10 @@ One board, three tabs:
    - Phases as sections in waterfall order. Within a phase: **actionable steps on top** (bright), **locked
      steps greyed underneath** with a lock reason ("needs: chr-ava design approved", "pre-production not
      finished in the book"). Done steps collapse to a ✓ count per phase.
-   - Row: checkbox, step title, who it waits on (you / an agent), small gate hint.
+   - Row: step id badge on the left, then title with a one-line **description** (what the step is for — e.g.
+     "Character Sheet · tells reference models what the character looks like"), gate hint below, optional
+     note input (`note (optional)`), then done/remove. Existing step notes show as `note: …`.
+     Descriptions come from the template (`desc` field on each projected step; schema allows it).
    - Row actions: **done** and **remove**, plus **undo** (shown once an action is drafted, freezing the row).
      No note or reason is required from the user; notes remain optional in the CLI (`--note`).
      Edit-note is gone (undo + redo covers it). On save the change is applied and the row resolves.

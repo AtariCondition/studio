@@ -144,8 +144,8 @@ def discover_entities(root: Path) -> dict:
 
 # --------------------------------------------------------------------------- template
 
-def _step(sid: str, phase: str, title: str, gate: dict, needs: list[str] | None = None) -> dict:
-    return {"id": sid, "phase": phase, "title": title, "gate": gate, "needs": needs or []}
+def _step(sid: str, phase: str, title: str, gate: dict, needs: list[str] | None = None, desc: str = "") -> dict:
+    return {"id": sid, "phase": phase, "title": title, "gate": gate, "needs": needs or [], "desc": desc}
 
 
 def project_steps(ent: dict) -> list[dict]:
@@ -154,25 +154,34 @@ def project_steps(ent: dict) -> list[dict]:
     # ---- development
     steps += [
         _step("dev-brief", "development", "Project brief & format",
-              {"kind": "ark-validated", "level": "L1"}),
-        _step("dev-script", "development", "Script revision locked", {"kind": "attest"}, ["dev-brief"]),
+              {"kind": "ark-validated", "level": "L1"},
+              desc="one-page brief: logline, look, format, what the film is"),
+        _step("dev-script", "development", "Script revision locked", {"kind": "attest"}, ["dev-brief"],
+              desc="the script text everything else cites; lock a revision to break down"),
         _step("dev-breakdown", "development", "Breakdown (scenes/beats/shots)",
-              {"kind": "ark-validated", "level": "L1"}, ["dev-script"]),
-        _step("dev-roster", "development", "Asset + cue roster", {"kind": "attest"}, ["dev-breakdown"]),
-        _step("dev-plan", "development", "Production plan & budget", {"kind": "attest"}, ["dev-roster"]),
+              {"kind": "ark-validated", "level": "L1"}, ["dev-script"],
+              desc="scenes → beats → shots: the production units and their needs"),
+        _step("dev-roster", "development", "Asset + cue roster", {"kind": "attest"}, ["dev-breakdown"],
+              desc="every cast member, prop, location and cue the script needs"),
+        _step("dev-plan", "development", "Production plan & budget", {"kind": "attest"}, ["dev-roster"],
+              desc="schedule, budget and order of work for this production"),
     ]
     # ---- assets (per asset, per entity type)
     for a in ent["assets"]:
         aid = a["asset_id"]
+        typ = a.get("type", aid.split("-", 1)[0])
+        kind_word = {"chr": "character", "prp": "prop", "loc": "location", "fx": "effect"}.get(typ, "asset")
         pre = f"asset:{aid}"
-        steps.append(_step(f"{pre}:sheet", "assets", f"{aid} — description sheet", {"kind": "attest"}))
+        steps.append(_step(f"{pre}:sheet", "assets", f"{aid} — description sheet", {"kind": "attest"},
+                           desc=f"tells reference models what the {kind_word} looks like: look, wardrobe, era, marks, palette"))
         steps.append(_step(f"{pre}:design", "assets", f"{aid} — design / reference stills",
                            {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "design"},
-                           [f"{pre}:sheet"]))
-        if a["type"] == "chr":
+                           [f"{pre}:sheet"],
+                           desc=f"reference stills that lock the {kind_word}'s look for approval"))
+        if typ == "chr":
             steps.append(_step(f"{pre}:voice", "assets", f"{aid} — voice takes",
                                {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "voice"},
-                               [f"{pre}:sheet"]))
+                               [f"{pre}:sheet"], desc="voice takes used for dialogue and lip-sync"))
     # ---- shots (per shot)
     for s in ent["shots"]:
         sq, sh = s["sequence_id"], s["shot_id"]
@@ -180,30 +189,39 @@ def project_steps(ent: dict) -> list[dict]:
         base = {"scope": "shot", "sequence_id": sq, "shot_id": sh}
         steps += [
             _step(f"{pre}:brief", "shots", f"{sh} — shot brief + beat sheet",
-                  {"kind": "ark-validated", "level": "L1"}),
+                  {"kind": "ark-validated", "level": "L1"},
+                  desc="framing, action, camera move, dialogue and beat timings for the shot"),
             _step(f"{pre}:visual", "shots", f"{sh} — storyboard / keyframes",
-                  {"kind": "ark-approved", **base, "step": "visual"}, [f"{pre}:brief"]),
+                  {"kind": "ark-approved", **base, "step": "visual"}, [f"{pre}:brief"],
+                  desc="storyboard / keyframe stills that prove the shot before motion"),
             _step(f"{pre}:slate", "shots", f"{sh} — shot audio slate (dialogue+foley, padded)",
-                  {"kind": "ark-approved", **base, "step": "sound", "product": "slate"}, [f"{pre}:brief"]),
+                  {"kind": "ark-approved", **base, "step": "sound", "product": "slate"}, [f"{pre}:brief"],
+                  desc="dialogue + foley audio padded to the beat timings — the audio reference the clip bakes in"),
             _step(f"{pre}:motion-draft", "shots", f"{sh} — motion draft (cheap pass)", {"kind": "attest"},
-                  [f"{pre}:visual"]),
+                  [f"{pre}:visual"], desc="cheap pass to prove staging and timing before the final render"),
             _step(f"{pre}:motion-final", "shots", f"{sh} — motion final (baked sound)",
-                  {"kind": "ark-approved", **base, "step": "motion"}, [f"{pre}:visual", f"{pre}:slate"]),
+                  {"kind": "ark-approved", **base, "step": "motion"}, [f"{pre}:visual", f"{pre}:slate"],
+                  desc="final animated clip with baked sound — lip-sync when there is dialogue"),
             _step(f"{pre}:qa", "shots", f"{sh} — shot QA (picture + sync + beats)", {"kind": "attest"},
-                  [f"{pre}:motion-final"]),
+                  [f"{pre}:motion-final"], desc="check picture, sync and beats before the shot is approved"),
             _step(f"{pre}:stems", "shots", f"{sh} — stems extraction (dialogue/foley/ambience)",
-                  {"kind": "ark-approved", **base, "step": "sound", "product": "stems"}, [f"{pre}:motion-final"]),
+                  {"kind": "ark-approved", **base, "step": "sound", "product": "stems"}, [f"{pre}:motion-final"],
+                  desc="separate dialogue / foley / ambience stems so sound can be mixed later"),
         ]
     # ---- finishing (scene score + handoff)
     for sc in ent["scenes"]:
-        steps.append(_step(f"scene:{sc}:score-sheet", "finishing", f"{sc} — score cue sheet", {"kind": "attest"}))
+        steps.append(_step(f"scene:{sc}:score-sheet", "finishing", f"{sc} — score cue sheet", {"kind": "attest"},
+                           desc="what the score should do per scene and where it enters and leaves"))
         steps.append(_step(f"scene:{sc}:score", "finishing", f"{sc} — score render",
-                           {"kind": "ark-approved", "scope": "asset", "asset_id": "fx-score", "step": "sound"}))
+                           {"kind": "ark-approved", "scope": "asset", "asset_id": "fx-score", "step": "sound"},
+                           desc="original score cue — generated separately, never baked into shots"))
     steps.append(_step("finish:handoff", "finishing", "Handoff package (finals by scene + stems + score + shot list)",
-                       {"kind": "deliverable-verified"}))
+                       {"kind": "deliverable-verified"},
+                       desc="final shots organised by scene + stems + score cues + shot list, ready for a human editor"))
     # ---- close
     steps.append(_step("close:archive", "close", "Archive + scratch prune check",
-                       {"kind": "ark-validated", "level": "L2"}, ["finish:handoff"]))
+                       {"kind": "ark-validated", "level": "L2"}, ["finish:handoff"],
+                       desc="archive, prune scratch, validate L2 — the project is closed"))
     return steps
 
 
@@ -673,6 +691,10 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     out.append(QM_CSS.replace("__PCT__", str(pct)))
     out.append("""
     .opt{font-size:10.5px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 6px;margin-left:6px}
+    .desc{font-size:11.5px;color:var(--mut);margin-top:1px}
+    .id{flex:0 0 auto}
+    input.note{font:inherit;font-size:11.5px;padding:3px 8px;border-radius:8px;border:1px solid var(--grey);background:var(--bg);color:var(--ink);width:140px}
+    input.note::placeholder{color:var(--mut);opacity:1}
     #draftbar{position:sticky;top:0;z-index:5;display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin:8px 0 10px;border-radius:12px;border:1px solid var(--purple);background:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.22);font-size:12.5px}
     #draftbar.on{display:flex}
     #draftmsg{font-size:11.5px;color:var(--mut)}
@@ -707,8 +729,9 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     else:
         out.append("<ul>")
         for s in needs[:12]:
-            out.append(f"<li class=\"row\"><span class=\"t\">{esc(s['title'])}<div class=\"hint\">"
-                       f"{esc(st[s['id']].get('hint', ''))}</div></span><span class=\"id\">{esc(s['id'])}</span></li>")
+            out.append(f"<li class=\"row\"><span class=\"id\">{esc(s['id'])}</span><span class=\"t\">{esc(s['title'])}"
+                       f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
+                       f"<div class=\"hint\">{esc(st[s['id']].get('hint', ''))}</div></span></li>")
         out.append("</ul>")
     out.append("</details>")
 
@@ -730,9 +753,13 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                 hint = st[sid].get("hint", "")
                 vdone = "attest" if (s.get("gate") or {}).get("kind") == "attest" else "done"
                 optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
-                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{esc(s['title'])}{optb}"
+                notes = s.get("notes", "")
+                noteline = f"<div class=\"res\">note: {esc(notes)}</div>" if notes else ""
+                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"id\">{esc(sid)}</span>"
+                           f"<span class=\"t\">{esc(s['title'])}{optb}"
+                           f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>{noteline}"
                            f"<div class=\"hint\">{esc(hint)}</div></span>"
-                           f"<span class=\"id\">{esc(sid)}</span>"
+                           f"<input class=\"note\" id=\"note-{esc(sid)}\" placeholder=\"note (optional)\" maxlength=\"280\">"
                            f"<button class=\"ok act\" onclick=\"draft('{vdone}','{jss(sid)}')\">done</button>"
                            f"<button class=\"no act\" onclick=\"draft('cancel','{jss(sid)}')\">remove</button>"
                            f"<span class=\"staged-ctl\" data-for=\"{esc(sid)}\"><span class=\"stg-label\"></span>"
@@ -742,9 +769,10 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
             out.append("<ul>")
             for s in locked:
                 optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
-                out.append(f"<li class=\"row locked\"><span class=\"t\">{esc(s['title'])}{optb}"
-                           f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span>"
-                           f"<span class=\"id\">{esc(s['id'])}</span></li>")
+                out.append(f"<li class=\"row locked\"><span class=\"id\">{esc(s['id'])}</span>"
+                           f"<span class=\"t\">{esc(s['title'])}{optb}"
+                           f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
+                           f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span></li>")
             out.append("</ul>")
         if done:
             out.append("<details><summary class=\"muted\">Done / removed (" + str(len(done)) + ")</summary><ul>")
@@ -758,9 +786,10 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                                f"<span class=\"staged-ctl\" data-for=\"{esc(sid)}\"><span class=\"stg-label\"></span>"
                                f"<button class=\"no\" onclick=\"undraft('{jss(sid)}')\">cancel undo</button></span>")
                 what = "–" if info["state"] == "cancelled" else "✓"
-                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{what} {esc(s['title'])}"
-                           f"<div class=\"res\">{esc(resline)}</div></span>"
-                           f"<span class=\"id\">{esc(sid)}</span>{undoctl}</li>")
+                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"id\">{esc(sid)}</span>"
+                           f"<span class=\"t\">{what} {esc(s['title'])}"
+                           f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
+                           f"<div class=\"res\">{esc(resline)}</div></span>{undoctl}</li>")
             out.append("</ul></details>")
         out.append("</details>")
 
@@ -772,8 +801,9 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     else:
         out.append("<ul>")
         for s in stalls[:20]:
-            out.append(f"<li class=\"row locked\"><span class=\"t\">{esc(s['title'])}<div class=\"lock\">"
-                       f"{esc(st[s['id']]['reason'])}</div></span><span class=\"id\">{esc(s['id'])}</span></li>")
+            out.append(f"<li class=\"row locked\"><span class=\"id\">{esc(s['id'])}</span><span class=\"t\">{esc(s['title'])}"
+                       f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
+                       f"<div class=\"lock\">{esc(st[s['id']]['reason'])}</div></span></li>")
         out.append("</ul>")
     out.append("</details>")
     out.append("<div class=\"foot\">Click <b>done</b> or <b>remove</b> — the line freezes and shows <b>undo</b> until you "
@@ -813,7 +843,10 @@ function clearOpsFor(sid){
 }
 function draft(op, sid){
   clearOpsFor(sid);
-  const rec = (op === 'cancel' || op === 'reopen') ? {op: op, id: sid} : {op: op, id: sid};
+  const el = document.getElementById('note-' + sid);
+  const val = el ? el.value.trim() : '';
+  const rec = {op: op, id: sid};
+  if (val && op !== 'reopen'){ if (op === 'cancel') rec.reason = val; else rec.note = val; }
   OPS.set(op + '|' + sid, rec);
   say('');
   syncAll();
