@@ -14,6 +14,8 @@ assumptions.
 - **Development rules:** [`docs/DEV-GUIDE.md`](docs/DEV-GUIDE.md) — read before writing code.
 - **Decisions:** [`docs/adr/`](docs/adr/).
 - **Normative specs:** `ark/STANDARD.md`, `quartermaster/SPEC.md`, `truthbook/SPEC.md`.
+- **Full production spec:** [`docs/PRODUCTION-SPEC.md`](docs/PRODUCTION-SPEC.md) — the whole method in one
+  document (cloneable project flow, roles, invariants, house assumptions).
 
 ## Repository layout
 
