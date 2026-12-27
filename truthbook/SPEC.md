@@ -166,7 +166,7 @@ without breaking the book or the plan:
 - **CLI (`truthbook/tb.py`):** `init`, `intake`, `propose <soul|fact|rule|breakdown>`, `approve`, `reject`,
   `status`, `show`, `compile`, `lint`, `log`, `doctor`; `--json` on status/log/doctor/compile/lint; exit 0/1/2.
   Agents propose; only `approve` writes canon/soul/rules/breakdowns; rejected proposals stay rejected.
-- **House pack (`truthbook/house/`, copied to `_house`):** `rules.yml` (10 studio rules), `profiles/`
+- **House pack (`house/` at the studio repo root, copied to `_house`):** `rules.yml` (10 studio rules), `profiles/`
   (`flux-3-klein`, `flux-2-klein`, `gpt-image-2`, `minimax-h3`, `ltx25`), `recipes/` (`still-sketch`,
   `still-edit`, `still-final`, `motion-lipsync`, `motion-animate`), `flow.yml` (baseline production flow
   assumptions), `house.json` (id `house`, version `0.1.0`).

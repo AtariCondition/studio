@@ -51,7 +51,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 STUDIO = HERE.parent
-HOUSE_SRC = HERE / "house"
+HOUSE_SRC = STUDIO / "house"
 QM = STUDIO / "quartermaster" / "qm.py"
 TB_DIR = "truthbook"
 META_FILE = "truthbook.json"

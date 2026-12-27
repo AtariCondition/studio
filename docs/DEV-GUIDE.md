@@ -7,25 +7,28 @@ Audience: the agent(s) building Production Studio. Jay reviews outcomes, not cod
 
 ```
 studio/
-  README.md  LICENSE  CHANGELOG.md
+  README.md  LICENSE  CHANGELOG.md  run_tests.py
   docs/DEV-GUIDE.md          this file
   docs/adr/NNNN-*.md         decision records (context / decision / consequences)
-  ark/                       kernel package (v1.0 shipped; canonical copy lives here)
-  quartermaster/             SPEC.md, schemas/, tests/, implementation, CHANGELOG.md
-  truthbook/                 SPEC.md, schemas/, tests/, implementation, CHANGELOG.md
-  skills/                    Hermes skill entry points (one per hat)
+  ark/                       kernel package — STANDARD.md, schemas/, validator, publisher, example, tests
+  quartermaster/             qm.py, SPEC.md, CHANGELOG.md, schemas/, tests/
+  truthbook/                 tb.py, SPEC.md, CHANGELOG.md, tests/
+  house/                     studio best-practice pack: house.json, rules.yml, profiles/, recipes/, flow.yml
+  skills/                    Hermes skill entry points (production-method/)
   tests/                     cross-package smoke/integration tests
 ```
 
-Each tool is self-contained: `SPEC.md` (normative rules) + `schemas/` (JSON Schema 2020-12) + `tests/` +
-implementation + `CHANGELOG.md`. Cross-tool tests live in `tests/`.
+Each tool is self-contained: `SPEC.md` (normative rules) + schemas/store + tests + implementation +
+`CHANGELOG.md`. Cross-tool tests and the house pack live at the root.
 
 ## 2. Stack discipline
 
-- Python 3 standard library only, plus `jsonschema` for schema validation. Nothing else without a written
-  reason (record it in the ADR or SPEC).
-- CLI via `argparse`; every verb supports `--json` for machine output; human output is plain text.
-- JSON for machine state and schemas; Markdown for prose. No YAML (one format fewer).
+- Python 3 standard library only, plus `jsonschema` for schema validation and `PyYAML` for the book's
+  human-readable YAML files. Nothing else without a written reason (record it in the ADR or SPEC).
+- **Formats:** JSON for machine state and schemas (`qm.json`, `truthbook.json`, registries, manifests);
+  YAML for human/agent-edited book files (`house/*.yml`, `truthbook/canon.yml`, `rules.yml`,
+  `breakdowns/*.yml`, proposals); Markdown for prose (`soul.md`, intake, sheets). One format per job.
+- CLI via `argparse`; `--json` gives machine output; human output is plain text.
 - One file per concern; no framework, no build step, no package install for consumers.
 
 ## 3. Contract rules
@@ -53,7 +56,7 @@ implementation + `CHANGELOG.md`. Cross-tool tests live in `tests/`.
 - Every persisted JSON has `schema_version` (string, e.g. "1.0"); breaking change → new version + migration
   script + migration test. Additive changes are minor.
 - Tool semver in its `CHANGELOG.md`; templates have their own version and boards record which template
-  version they were built from.
+  version they were built from; the house pack has an id + version pinned into each project.
 - Each release gets a one-line compatibility note ("QM v0.1 works with ARK v1.0 schemas").
 
 ## 6. Decision log (ADR)
@@ -64,11 +67,12 @@ acceptance (supersede with a new ADR). Cards hold conversation; ADRs hold the du
 ## 7. Definition of Done (per change)
 
 - [ ] Rule written in SPEC (or ADR for architecture)
-- [ ] Failing test/schema first, then green; full test suite passes from a clean clone
+- [ ] Failing test/schema first, then green; full suite passes from a clean checkout (`python3 run_tests.py`)
 - [ ] Example/fixture updated if behaviour is user-visible
 - [ ] Docs + CHANGELOG updated
 - [ ] ARK validator clean if the change touches a film project tree
-- [ ] Independent review for standards/published packages (greybeard pass on SPEC changes, as ARK did)
+- [ ] Independent review for standards/spec changes (greybeard pass — internal logical consistency; pause
+      between rounds so each round is digested before the next)
 - [ ] Committed: `type: summary` (types: `feat|fix|spec|docs|test|chore`)
 
 ## 8. Git
@@ -83,8 +87,7 @@ acceptance (supersede with a new ADR). Cards hold conversation; ADRs hold the du
   (private): feature requests, change requests, feedback/parked ideas, bugs use the issue templates and
   labels (`type:*`, `area:*`, `status:parked`). Issues are the durable backlog; close with the commit/PR
   that implements them. Kanban cards on `ai-media` stay for chat work and cross-project coordination.
-- Thin vertical slice first per tool: smallest end-to-end thing that works (e.g. QM v0.1 = checklist from
-  one template + one file-watch gate), then expand.
+- Thin vertical slice first per tool: smallest end-to-end thing that works, then expand.
 - Timebox; if stuck twice, escalate with specifics. No project (film) folders are created without Jay's
   explicit go — the system is built and tested on fixtures in scratch.
 
@@ -93,3 +96,10 @@ acceptance (supersede with a new ADR). Cards hold conversation; ADRs hold the du
 - Each tool that persists validated files gets its own guard rules; never weaken ARK's `standards-guard`.
 - Keys/approvals live with the human, never in the repo or logs.
 - Outputs that go to the internet (repos, issues, mailing) need Jay's explicit approval first.
+
+## 11. Core vs optional enhancements
+
+- The CLI + stores + specs are the product. UIs (inline chat board, studio.lucasai.fyi tabs, forms, deploy
+  plumbing) are optional reference enhancements — never let a UI choice become a backend requirement.
+- A new output layer must consume the documented CLI verbs / JSON output; it never introduces a second
+  source of truth.

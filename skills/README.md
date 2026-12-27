@@ -1,10 +1,9 @@
 # Skills (Hermes entry points)
 
-Eventually three skill entry points ship from this repo — one per hat — so an agent loads only what it needs:
-
-- `ark/` — structure & publishing (kernel rules). Skeleton to be created when the repo is published.
-- `quartermaster/` — the producer's checklist/progress board.
-- `truthbook/` — the book: rules, world canon, prompt discipline.
-
-Not created yet. The ARK skill currently installed locally is from the earlier `studio-production-method`
-repo and will be rebuilt from `studio/ark/` when this repo is published.
+- `production-method/` — the Studio production method skill: ARK rules (file/folder anatomy, naming, work/
+  publish, verdicts, receipts, deliveries), validator/publisher scripts, adoption guide. This is the skill an
+  agent loads to run the stack from the CLI. Installed copy at `/opt/data/skills/production-method/`; this
+  repo copy is the source of truth.
+- **QM and TRUTHBOOK skills** — not written yet. Their CLI usage is documented in `quartermaster/SPEC.md` and
+  `truthbook/SPEC.md` (and the README quick start). Add a skill per hat once the specs settle; an agent can
+  already run both tools with the production-method skill + those specs.

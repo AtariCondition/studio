@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""spms_publish.py — reference SPMS v1 publisher (implements STANDARD.md §9 protocol).
+
+Usage:
+  python3 spms_publish.py <project_root> <staging_dir> \
+      --scope shot --sequence sq010 --shot sh0020 --step motion --product picture [--level L2]
+  python3 spms_publish.py <project_root> <staging_dir> \
+      --scope asset --asset chr-ava --step design --product look-90s-skater
+Options: --validator PATH (default: validate.py next to this script), --json
+
+<staging_dir> is a prepared package (manifest.json + payloads with their final filenames),
+anywhere outside publish/. The publisher, under the lineage lock + shared registry lock:
+  1. allocates the next version (max of existing vNNN dirs and the product's .burned ledger),
+  2. copies the staging dir to publish/<step>/<product>/.staging-publish-<id>, stamps
+     manifest.version = vNNN, atomically renames it into place (no-replace),
+  3. runs the validator; if the publish introduced NEW errors it removes the version,
+     appends it to .burned (atomic, burn-before-remove ordering made safe by remove-then-validate
+     being rolled back to a burned number) and exits 1.
+
+Locks use OS advisory whole-file locks (POSIX flock) on persistent guard files
+`publish/<step>/<product>/.lock` and `registries/.lock` (guard files are never deleted; the
+kernel releases the lock if the process dies). Locks are held for the whole commit+validate.
+
+Exit 0 published, 1 rejected/rolled back, 2 usage/setup, 3 lock busy.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RE_VER = r"^v(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$"
+STEPS = {"design", "voice", "visual", "motion", "sound", "edit"}
+
+
+def die(msg: str, code: int = 2) -> "None":
+    print(f"spms_publish: {msg}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def read_burned(pdir: Path) -> set[int]:
+    f = pdir / ".burned"
+    nums: set[int] = set()
+    if f.is_file():
+        for line in f.read_text().splitlines():
+            line = line.strip()
+            if line.startswith("v") and line[1:].isdigit():
+                nums.add(int(line[1:]))
+    return nums
+
+
+def append_burned(pdir: Path, version: str) -> None:
+    """Atomic burn append (temp + rename) — idempotent."""
+    cur = read_burned(pdir)
+    cur.add(int(version[1:]))
+    tmp = pdir / f".burned.tmp-{secrets.token_hex(4)}"
+    tmp.write_text("".join(f"v{n:03d}\n" for n in sorted(cur)))
+    os.replace(tmp, pdir / ".burned")
+
+
+def next_version(pdir: Path) -> str | None:
+    used: set[int] = read_burned(pdir)
+    for entry in pdir.iterdir():
+        if entry.is_dir() and len(entry.name) == 4 and entry.name[0] == "v" and entry.name[1:].isdigit():
+            used.add(int(entry.name[1:]))
+    nxt = (max(used) + 1) if used else 1
+    return f"v{nxt:03d}" if nxt <= 999 else None
+
+
+class Guard:
+    """Advisory OS file lock on a persistent guard file + informational owner record."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.fd = None
+        self.token = secrets.token_hex(8)
+
+    def acquire(self) -> bool:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.fd = os.open(str(self.path), os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(self.fd)
+            self.fd = None
+            return False
+        rec = {"pid": os.getpid(), "host": socket.gethostname(), "started": time.time(),
+               "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "token": self.token}
+        try:
+            os.ftruncate(self.fd, 0)
+            os.lseek(self.fd, 0, os.SEEK_SET)
+            os.write(self.fd, (json.dumps(rec) + "\n").encode())
+            os.fsync(self.fd)
+        except OSError:
+            pass
+        return True
+
+    def release(self) -> None:
+        if self.fd is not None:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_UN)
+            finally:
+                os.close(self.fd)
+                self.fd = None
+
+
+def run_validator(validator: Path, root: Path, level: str) -> set[str] | None:
+    try:
+        proc = subprocess.run([sys.executable, str(validator), str(root), "--level", level, "--json"],
+                              capture_output=True, text=True, timeout=120)
+        doc = json.loads(proc.stdout)
+        return set(str(e) for e in doc.get("errors") or [])
+    except Exception as e:  # noqa: BLE001
+        print(f"spms_publish: validator run failed: {e}", file=sys.stderr)
+        return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(add_help=True)
+    ap.add_argument("project_root")
+    ap.add_argument("staging_dir")
+    ap.add_argument("--scope", choices=["shot", "asset"])
+    ap.add_argument("--sequence")
+    ap.add_argument("--shot")
+    ap.add_argument("--asset")
+    ap.add_argument("--step", required=True, choices=sorted(STEPS))
+    ap.add_argument("--product", required=True)
+    ap.add_argument("--level", default="L2", choices=["L1", "L2"])
+    ap.add_argument("--validator", default=None)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+
+    root = Path(a.project_root).resolve()
+    staging = Path(a.staging_dir).resolve()
+    pj = root / "project.json"
+    if not pj.is_file():
+        die(f"{root}: no project.json")
+    validator = Path(a.validator) if a.validator else Path(__file__).resolve().parent / "validate.py"
+    if not validator.is_file():
+        die(f"validator not found: {validator}")
+    if not staging.is_dir() or not (staging / "manifest.json").is_file():
+        die(f"{staging}: staging dir must contain manifest.json")
+    if "publish" in staging.parts or "deliverables" in staging.parts:
+        die("staging_dir must live outside publish/ and deliverables/")
+
+    if a.scope == "shot":
+        if not (a.sequence and a.shot):
+            die("--scope shot requires --sequence and --shot")
+        pdir = root / "sequences" / a.sequence / "shots" / a.shot / "publish" / a.step / a.product
+    else:
+        if not a.asset:
+            die("--scope asset requires --asset")
+        pdir = root / "assets" / a.asset / "publish" / a.step / a.product
+    if not pdir.parent.exists():
+        die(f"{pdir.parent}: parent publish path does not exist (scope ids wrong?)")
+    pdir.mkdir(parents=True, exist_ok=True)
+
+    # lock order: lineage lock first, then shared registry lock
+    lin = Guard(pdir / ".lock")
+    if not lin.acquire():
+        die("lineage lock busy (another publisher holds it)", 3)
+    reg = Guard(root / "registries" / ".lock")
+    if not reg.acquire():
+        lin.release()
+        die("registry lock busy (a verdict/publisher writer holds it)", 3)
+    result: dict = {"ok": False}
+    try:
+        version = next_version(pdir)
+        if version is None:
+            die("version space exhausted (v001..v999 used)", 1)
+        baseline = run_validator(validator, root, a.level)
+        if baseline is None:
+            die("baseline validation failed to run", 1)
+        tmpdir = pdir / f".staging-publish-{secrets.token_hex(4)}"
+        shutil.copytree(staging, tmpdir)
+        try:
+            manifest = json.loads((tmpdir / "manifest.json").read_text())
+            manifest["version"] = version
+            (tmpdir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        except Exception as e:  # noqa: BLE001
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            die(f"cannot prepare staged manifest: {e}", 1)
+        final = pdir / version
+        if final.exists():  # belt-and-braces under lock
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            die(f"{final} already exists", 1)
+        os.rename(tmpdir, final)  # one atomic no-replace rename
+        after = run_validator(validator, root, a.level)
+        new = (after or set()) - baseline if after is not None else {"validator failed to run after commit"}
+        if new:
+            append_burned(pdir, version)              # burn the number FIRST (atomic temp+rename)
+            shutil.rmtree(final, ignore_errors=True)  # then remove the rejected version dir
+            result = {"ok": False, "status": "rolled_back", "version": version,
+                      "new_errors": sorted(new)[:20]}
+            if a.json:
+                print(json.dumps(result, indent=1))
+            else:
+                print(f"REJECTED {pdir.relative_to(root)}/{version} — rolled back; number burned.")
+                for e in sorted(new)[:20]:
+                    print("  ERROR:", e)
+            return 1
+        result = {"ok": True, "status": "published", "version": version,
+                  "path": str((pdir / version).relative_to(root))}
+        if a.json:
+            print(json.dumps(result, indent=1))
+        else:
+            print(f"published {result['path']}")
+        return 0
+    finally:
+        reg.release()
+        lin.release()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
