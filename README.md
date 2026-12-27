@@ -18,7 +18,7 @@ One package, three tools that work together on a single film production:
 python3 -m unittest discover -s tests -v          # scaffold + cross checks
 cd ark && python3 examples/run_tests.py           # ARK validator tests (84)
 cd ark && python3 examples/test_publish.py        # ARK publisher tests (5)
-cd quartermaster && python3 -m unittest discover -s tests   # QM tests (12)
+cd quartermaster && python3 -m unittest discover -s tests   # QM tests (16)
 # QM on the example (use a scratch copy — QM writes .qm/ into the project root):
 #   cp -r ark/examples/example-project /tmp/p && python3 quartermaster/qm.py --root /tmp/p init
 #   python3 quartermaster/qm.py --root /tmp/p board   # -> /tmp/p/.qm/board.html

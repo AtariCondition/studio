@@ -40,6 +40,22 @@ One board, three tabs:
   only when the underlying check is true. Agents raise stalls, put approval requests in "Needs you", never
   cancel user steps or overwrite user marks.
 
+## 3b. Audit — who marked it done, and undo
+
+Every done step carries a **resolution record**: `how` = `attest` (director sign-off), `override` (director
+marked a file-gated step done with a note), `system` (a gate checked ARK) or `cancelled`; plus `by`, `at`,
+`note`. For system-done steps the record lists the evidence: the linked ARK payload path, package path and
+payload sha256, the ARK verdict (verdict, by, at, note) or the delivery package verified — e.g.
+`system ✓ ark-approved · assets/chr-ava/publish/design/look-90s-skater/v001/chr-ava_design_look-90s-skater_v001.png ·
+sha … · approved by director …`. `qm history <step>` prints the record, the live gate check and the step's
+events. The board's Done section shows the same line, with an **Undo** button only for director marks
+(`attest`/`override`/`cancelled`). System-done steps cannot be reopened from QM — undo them in ARK (revoke
+the verdict, publish a replacement); QM re-derives.
+
+**QM steps are NOT Kanban tickets.** They are never mirrored to or echoed in Hermes Kanban; QM has no
+Kanban integration. Kanban carries work tickets and chat coordination; the QM board carries the production
+checklist only.
+
 ## 4. Gate kinds (v0.1)
 
 `attest` (human decision) · `file-exists` · `ark-validated` (ARK validate clean for target) ·

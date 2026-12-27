@@ -216,6 +216,63 @@ class TestQm(unittest.TestCase):
         ids = [x["id"] for x in json.loads(r.stdout)["next"]]
         self.assertEqual(ids, ["dev-script", "dev-roster"])
 
+    # ---- audit: resolution / history / undo
+    def test_system_done_has_evidence_and_history(self):
+        qm("init", root=self.root)
+        r = qm("--json", "history", "asset:chr-ava:design", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        h = json.loads(r.stdout)
+        st = h["status"]
+        self.assertEqual(st["state"], "done")
+        self.assertEqual(st["how"], "system")
+        res = st["resolution"]
+        self.assertEqual(res["how"], "system")
+        self.assertIn("ark-approved", res["gate"])
+        ev = res["evidence"]
+        self.assertIn("assets/chr-ava/publish/design/look-90s-skater/v001", ev["payload"])
+        self.assertTrue(ev["sha256"])
+        self.assertEqual(ev["verdict"]["verdict"], "approved")
+        self.assertIn("by", ev["verdict"])
+        # human text form lists the linked file
+        t = qm("history", "asset:chr-ava:design", root=self.root).stdout
+        self.assertIn("linked file:", t)
+        self.assertIn("assets/chr-ava/publish/design/", t)
+
+    def test_director_attest_has_resolution_and_undo(self):
+        qm("init", root=self.root)
+        self.assertEqual(qm("attest", "dev-script", "--note", "script v001 locked", root=self.root).returncode, 0)
+        h = json.loads(qm("--json", "history", "dev-script", root=self.root).stdout)
+        self.assertEqual(h["status"]["resolution"]["how"], "attest")
+        self.assertEqual(h["status"]["resolution"]["by"], "director")
+        self.assertEqual(h["status"]["resolution"]["note"], "script v001 locked")
+        self.assertTrue(h["events"])
+        # undo (reopen) clears the director mark
+        self.assertEqual(qm("reopen", "dev-script", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(st["dev-script"]["state"], "done")
+        # system-done steps cannot be reopened from QM — ARK is the truth
+        r = qm("reopen", "asset:chr-ava:design", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("system gate", r.stderr)
+        self.assertIn("assets/chr-ava/publish/design", r.stderr)
+
+    def test_board_shows_resolution_and_undo_buttons(self):
+        qm("init", root=self.root)
+        qm("attest", "dev-script", "--note", "script v001 locked", root=self.root)
+        qm("board", root=self.root)
+        h = (self.root / ".qm" / "board.html").read_text()
+        self.assertIn("approved by director", h)            # system resolution line
+        self.assertIn("attested by director", h)            # director attest line
+        self.assertIn("script v001 locked", h)
+        self.assertIn("QM: reopen dev-script", h)           # undo button
+        self.assertIn("--gold", h)                          # lucasai palette tokens
+        self.assertIn("#f6f6f4", h)
+        self.assertIn("#14161a", h)
+
+    def test_qm_does_not_touch_kanban(self):
+        # QM steps are production steps, not Kanban tickets: no kanban integration in the tool
+        self.assertNotIn("kanban", QM.read_text().lower())
+
     # ---- no ARK root found
     def test_outside_any_ark_root_exits_2(self):
         tmp = Path(tempfile.mkdtemp(prefix="qm-empty-"))

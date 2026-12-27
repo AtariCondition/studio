@@ -267,41 +267,57 @@ def _publish_base(root: Path, gate: dict) -> Path | None:
     return None
 
 
-def _package_approved(root: Path, pkgdir: Path, require_approved: bool) -> tuple[bool, str]:
+def _package_approved(root: Path, pkgdir: Path, require_approved: bool) -> tuple[bool, str, dict]:
+    ev: dict = {"package": pkgdir.relative_to(root).as_posix()}
     mf = pkgdir / "manifest.json"
     if not mf.is_file():
-        return False, f"{pkgdir.relative_to(root)}: manifest.json missing"
+        return False, f"{pkgdir.relative_to(root)}: manifest.json missing", ev
     try:
         m = json.loads(mf.read_text())
     except Exception:
-        return False, f"{pkgdir.relative_to(root)}: manifest unreadable"
+        return False, f"{pkgdir.relative_to(root)}: manifest unreadable", ev
     prim = None
     for p in m.get("payloads") or []:
         if isinstance(p, dict) and p.get("role") == "primary":
             prim = p
             break
     if prim is None:
-        return False, f"{pkgdir.relative_to(root)}: no primary payload"
-    if not (pkgdir / str(prim.get("path"))).is_file():
-        return False, f"{pkgdir.relative_to(root)}: primary payload file missing"
-    if require_approved and not _verdict_approved(root, str(prim.get("sha256", ""))):
-        return False, f"no approved verdict for {str(prim.get('sha256', ''))[:12]}… in registries/verdicts.json"
-    return True, f"approved {pkgdir.relative_to(root)}" if require_approved else f"published {pkgdir.relative_to(root)}"
+        return False, f"{pkgdir.relative_to(root)}: no primary payload", ev
+    pfile = pkgdir / str(prim.get("path"))
+    ev.update({"payload": (pkgdir / str(prim.get("path"))).relative_to(root).as_posix(),
+               "sha256": str(prim.get("sha256", "")),
+               "version": pkgdir.name, "product": pkgdir.parent.name, "manifest": mf.relative_to(root).as_posix()})
+    if not pfile.is_file():
+        return False, f"{pkgdir.relative_to(root)}: primary payload file missing", ev
+    vf = root / "registries" / "verdicts.json"
+    vrec = None
+    if vf.is_file():
+        try:
+            vrec = (json.loads(vf.read_text()).get("entries") or {}).get(str(prim.get("sha256", "")))
+        except Exception:
+            vrec = None
+    if isinstance(vrec, dict):
+        ev["verdict"] = {k: vrec.get(k) for k in ("verdict", "by", "at", "note") if vrec.get(k) is not None}
+    if require_approved and not (isinstance(vrec, dict) and vrec.get("verdict") == "approved"):
+        return False, f"no approved verdict for {str(prim.get('sha256', ''))[:12]}… in registries/verdicts.json", ev
+    return True, (f"approved {pkgdir.relative_to(root)}" if require_approved else f"published {pkgdir.relative_to(root)}"), ev
 
 
-def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, str]:
-    """Evaluate a non-attest gate against ARK on disk. Read-only."""
+def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, str, dict]:
+    """Evaluate a non-attest gate against ARK on disk. Read-only. Returns (ok, message, evidence)."""
     kind = (gate or {}).get("kind")
     if kind == "ark-validated":
-        return ark_validate(root, str(gate.get("level", "L1")))
+        lvl = str(gate.get("level", "L1"))
+        ok, msg = ark_validate(root, lvl)
+        return ok, msg, {"validator": "ark/validate.py", "level": lvl, "result": msg}
     if kind == "file-exists":
         p = root / str(gate.get("path", ""))
         ok = p.exists() and root in p.resolve().parents
-        return ok, "file exists" if ok else f"missing {gate.get('path')}"
+        return ok, ("file exists" if ok else f"missing {gate.get('path')}"), {"path": str(gate.get("path", ""))}
     if kind in ("ark-published", "ark-approved"):
         base = _publish_base(root, gate)
         if base is None or not base.is_dir():
-            return False, "not published yet"
+            return False, "not published yet", {"looked_in": str(gate.get("step", ""))}
         want_prod = gate.get("product")
         candidates = []
         if want_prod:
@@ -315,20 +331,21 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
                     if v:
                         candidates.append(v)
         if not candidates:
-            return False, "not published yet"
+            return False, "not published yet", {"step": gate.get("step")}
+        last_ev: dict = {}
         last = "not published yet"
         for pkg in candidates:
-            ok, msg = _package_approved(root, pkg, require_approved=(kind == "ark-approved"))
+            ok, msg, ev = _package_approved(root, pkg, require_approved=(kind == "ark-approved"))
             if ok:
-                return True, msg
-            last = msg
-        return False, last
+                return True, msg, ev
+            last, last_ev = msg, ev
+        return False, last, last_ev
     if kind == "deliverable-verified":
         ddir = root / "deliverables"
         if not ddir.is_dir():
-            return False, "no deliverables yet"
+            return False, "no deliverables yet", {}
         if not VERIFY_DELIVERY.is_file():
-            return False, f"ARK verify_delivery missing at {VERIFY_DELIVERY}"
+            return False, f"ARK verify_delivery missing at {VERIFY_DELIVERY}", {}
         tried = []
         for pkg in sorted(ddir.iterdir()):
             if not pkg.is_dir() or pkg.name.startswith("."):
@@ -339,9 +356,11 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
         for v in reversed(tried):
             rc, out, err = _run_json([sys.executable, str(VERIFY_DELIVERY), str(v)], timeout=120)
             if rc == 0:
-                return True, f"delivery verified {v.relative_to(root)}"
-        return False, "no delivery package passes verification"
-    return False, f"unknown gate kind {kind!r}"
+                return True, f"delivery verified {v.relative_to(root)}", \
+                    {"package": v.relative_to(root).as_posix(), "verifier": "ark/verify_delivery.py",
+                     "result": out.strip().splitlines()[-1] if out.strip() else "OK"}
+        return False, "no delivery package passes verification", {}
+    return False, f"unknown gate kind {kind!r}", {}
 
 
 # --------------------------------------------------------------------------- state model
@@ -430,30 +449,52 @@ def derive(root: Path, state: dict) -> dict:
     """Compute the board view: per-step status, lock reasons, phase progress, banners."""
     by_id = {s["id"]: s for s in state["steps"]}
     # gate results for non-attest gates
-    gate_cache: dict[str, tuple[bool, str]] = {}
+    gate_cache: dict[str, dict] = {}
     for s in state["steps"]:
         g = s.get("gate") or {}
         if g.get("kind") == "attest":
-            gate_cache[s["id"]] = (bool(s.get("attest")), "awaiting your sign-off" if not s.get("attest") else "attested")
+            gate_cache[s["id"]] = {"ok": bool(s.get("attest")),
+                                   "msg": "attested" if s.get("attest") else "awaiting your sign-off",
+                                   "ev": {}}
         else:
-            gate_cache[s["id"]] = check_gate(root, g, s)
+            ok, msg, ev = check_gate(root, g, s)
+            gate_cache[s["id"]] = {"ok": ok, "msg": msg, "ev": ev}
 
-    # resolve statuses iteratively (needs may reference steps computed later; phases give order)
+    # resolve statuses: every done step carries a resolution record (who/how/evidence)
     status: dict[str, dict] = {}
-    # done first: cancelled / override / gate satisfied
     for s in state["steps"]:
         sid = s["id"]
+        gk = (s.get("gate") or {}).get("kind")
         if s.get("cancelled"):
-            status[sid] = {"state": "cancelled", "reason": s["cancelled"].get("reason", "")}
+            c = s["cancelled"]
+            status[sid] = {"state": "cancelled", "reason": c.get("reason", ""),
+                           "resolution": {"how": "cancelled", "by": c.get("by", "director"),
+                                          "at": c.get("at"), "note": c.get("reason", "")}}
         elif s.get("done_override"):
-            status[sid] = {"state": "done", "how": "override", "note": s["done_override"].get("note", "")}
+            d = s["done_override"]
+            status[sid] = {"state": "done", "how": "override",
+                           "resolution": {"how": "override", "by": d.get("by", "director"),
+                                          "at": d.get("at"), "note": d.get("note", ""),
+                                          "gate_overridden": gk}}
         else:
-            ok, msg = gate_cache[sid]
-            if ok:
-                how = "attest" if (s.get("gate") or {}).get("kind") == "attest" else "gate"
-                status[sid] = {"state": "done", "how": how, "detail": msg}
+            gc = gate_cache[sid]
+            if gc["ok"]:
+                if gk == "attest":
+                    a = s.get("attest") or {}
+                    status[sid] = {"state": "done", "how": "attest", "detail": gc["msg"],
+                                   "resolution": {"how": "attest", "by": a.get("by", "director"),
+                                                  "at": a.get("at"), "note": a.get("note", "")}}
+                else:
+                    ev = gc["ev"] or {}
+                    v = ev.get("verdict") or {}
+                    status[sid] = {"state": "done", "how": "system", "detail": gc["msg"],
+                                   "resolution": {"how": "system", "gate": gk,
+                                                  "by": v.get("by", "system"),
+                                                  "at": v.get("at"),
+                                                  "note": v.get("note", gc["msg"]),
+                                                  "evidence": ev}}
             else:
-                status[sid] = {"state": "open", "reason": msg}
+                status[sid] = {"state": "open", "reason": gc["msg"]}
 
     def done_like(sid: str) -> bool:
         st = status.get(sid)
@@ -529,46 +570,98 @@ def esc(x) -> str:
     return htmlmod.escape(str(x if x is not None else ""))
 
 
+def _resolution_line(info: dict) -> str:
+    res = info.get("resolution") or {}
+    how = res.get("how")
+    if how in ("attest", "override"):
+        return (f"{'attested' if how == 'attest' else 'override'} by {res.get('by')} · {res.get('at', '')}"
+                f" — {res.get('note', '')}")
+    if how == "cancelled":
+        return f"cancelled by {res.get('by')} · {res.get('at', '')} — {res.get('note', '')}"
+    if how == "system":
+        ev = res.get("evidence") or {}
+        bits = [f"system ✓ {res.get('gate')}"]
+        if ev.get("payload"):
+            bits.append(ev["payload"])
+        elif ev.get("package"):
+            bits.append("pkg " + ev["package"])
+        if ev.get("sha256"):
+            bits.append("sha " + str(ev["sha256"])[:12] + "…")
+        if res.get("by") and res.get("by") != "system":
+            bits.append(f"approved by {res.get('by')} {res.get('at', '')}".strip())
+        if res.get("note"):
+            bits.append(res["note"])
+        return " · ".join(b for b in bits if b)
+    return ""
+
+
+# Lucasai palette (matches lucasai.fyi console: warm paper / dark slate, gold accent, emerald/amber/red/cyan/violet)
+QM_CSS = """
+:root{color-scheme:light dark;--bg:#f6f6f4;--ink:#111;--mut:rgba(17,17,17,.62);--line:rgba(128,128,128,.22);
+ --accent:#b87300;--gold:#b87300;--cyan:#0e7490;--blue:#1d4ed8;--green:#15803d;--amber:#a16207;--red:#b91c1c;
+ --purple:#6d28d9;--grey:#525252;--gold-bg:rgba(255,172,2,.16);--blue-bg:rgba(110,168,254,.18);
+ --green-bg:rgba(63,185,125,.16);--amber-bg:rgba(255,189,56,.18);--red-bg:rgba(248,81,73,.16);
+ --grey-bg:rgba(128,128,128,.14);--card-bg:rgba(0,0,0,.035);--card-line:rgba(0,0,0,.14)}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--ink:#e8e8e6;--mut:rgba(232,232,230,.55);--line:rgba(255,255,255,.14);
+ --accent:#ffac02;--gold:#ffac02;--cyan:#48b0c4;--blue:#6ea8fe;--green:#3fb97d;--amber:#ffbd38;--red:#f85149;
+ --purple:#b47dd6;--grey:#9aa0a6;--gold-bg:rgba(255,172,2,.14);--blue-bg:rgba(110,168,254,.14);
+ --green-bg:rgba(63,185,125,.14);--amber-bg:rgba(255,189,56,.14);--red-bg:rgba(248,81,73,.14);
+ --grey-bg:rgba(255,255,255,.08);--card-bg:rgba(255,255,255,.03);--card-line:rgba(255,255,255,.14)}}
+*{box-sizing:border-box}
+body{margin:0;padding:0 0 24px;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px}
+header.top{padding:16px 0 8px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+header.top h1{font-size:20px;margin:0;letter-spacing:-.01em;color:var(--gold)}
+header.top .sub{font-size:12px;color:var(--mut)}
+.bar{height:10px;border-radius:999px;background:var(--grey-bg);border:1px solid var(--line);overflow:hidden;margin:8px 0 8px}
+.fill{height:100%;background:var(--gold);width:__PCT__%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chip{font-size:11.5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.chip.done{border-color:var(--green);color:var(--green);background:var(--green-bg);font-weight:600}
+.flash{padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--gold) 40%,transparent);background:var(--gold-bg);font-size:13px;margin:8px 0 12px;color:var(--ink)}
+details.sec{padding:8px 12px;border-radius:14px;border:1px solid var(--card-line);background:var(--card-bg);margin:0 0 10px;border-left:3px solid var(--grey)}
+details.sec.ph-development{border-left-color:var(--blue)}
+details.sec.ph-assets{border-left-color:var(--gold)}
+details.sec.ph-shots{border-left-color:var(--cyan)}
+details.sec.ph-finishing{border-left-color:var(--purple)}
+details.sec.ph-close{border-left-color:var(--green)}
+details.sec>summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none}
+details.sec>summary::-webkit-details-marker{display:none}
+.cnt{color:var(--mut);font-weight:400;font-size:12px;margin-left:4px}
+ul{list-style:none;margin:6px 0 2px;padding:0}
+li.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 2px;border-top:1px solid var(--line)}
+li.row:first-child{border-top:none}
+.t{flex:1 1 240px;font-size:13.5px}
+.id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.hint{font-size:11.5px;color:var(--mut);margin-top:2px}
+.lock{font-size:11.5px;color:var(--mut);margin-top:2px}
+li.locked .t,li.locked .id,li.locked .lock{opacity:.55}
+.res{font-size:11px;color:var(--mut);margin-top:2px}
+button{font:inherit;font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--purple);cursor:pointer}
+button:hover{border-color:var(--purple);background:var(--purple);color:var(--bg)}
+button.ok{color:var(--green)}button.ok:hover{background:var(--green);border-color:var(--green)}
+button.no{color:var(--red)}button.no:hover{background:var(--red);border-color:var(--red)}
+.muted{color:var(--mut);font-size:12px}
+.foot{font-size:11.5px;color:var(--mut);margin-top:8px}
+"""
+
+
 def render_board(root: Path, state: dict, derived: dict) -> str:
     st = derived["status"]
     out: list[str] = []
     name = esc(state.get("project", {}).get("name") or root.name)
     out.append("<!doctype html><html><head><meta charset=\"utf-8\">")
     out.append(f"<title>QM — {name}</title><style>")
-    out.append("""
-    body{font-family:inherit;color:var(--foreground,inherit);background:transparent;margin:0;padding:8px 2px;line-height:1.35}
-    h1{font-size:1.25rem;margin:0 0 4px}
-    .sub{color:var(--muted-foreground,#888);font-size:.85rem;margin-bottom:10px}
-    .bar{height:10px;border:1px solid var(--border,#ccc);border-radius:6px;overflow:hidden;margin:6px 0 4px}
-    .fill{height:100%;background:var(--accent,#4c8bf5);width:__PCT__%}
-    .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
-    .chip{border:1px solid var(--border,#ccc);border-radius:999px;padding:2px 10px;font-size:.78rem;color:var(--muted-foreground,#777)}
-    .chip.done{border-color:var(--accent,#4c8bf5);color:var(--foreground,#111)}
-    .banner{border:1px solid var(--border,#ccc);border-radius:8px;padding:8px 10px;margin:8px 0 12px;background:color-mix(in srgb,var(--accent,#4c8bf5) 8%,transparent)}
-    details.sec{border:1px solid var(--border,#ccc);border-radius:8px;margin:0 0 10px;padding:6px 10px}
-    details.sec>summary{cursor:pointer;font-weight:600;font-size:.95rem}
-    .cnt{color:var(--muted-foreground,#888);font-weight:400;font-size:.8rem;margin-left:6px}
-    ul{list-style:none;margin:6px 0 2px;padding:0}
-    li.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:5px 4px;border-top:1px solid color-mix(in srgb,var(--border,#ccc) 55%,transparent)}
-    li.row:first-child{border-top:none}
-    .t{flex:1 1 220px;font-size:.9rem}
-    .id{font-family:ui-monospace,monospace;font-size:.7rem;color:var(--muted-foreground,#888)}
-    .hint{font-size:.72rem;color:var(--muted-foreground,#888)}
-    li.locked .t, li.locked .id{opacity:.5}
-    li.locked .lock{font-size:.72rem;color:var(--muted-foreground,#888)}
-    button{font:inherit;font-size:.75rem;padding:2px 8px;border:1px solid var(--border,#bbb);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
-    button:hover{border-color:var(--accent,#4c8bf5)}
-    .muted{color:var(--muted-foreground,#888);font-size:.78rem}
-    """.replace("__PCT__", f"{int(round(100 * derived['done'] / derived['total'])) if derived['total'] else 0}"))
-    out.append("</style></head><body>")
-    out.append(f"<h1>QUARTERMASTER — {name}</h1>")
-    out.append(f"<div class=\"sub\">{esc(state['template']['id'])} template v{esc(state['template']['version'])} · "
-               f"{derived['done']}/{derived['total']} steps done · board in <code>{QM_DIR}/{STATE_FILE}</code></div>")
-    out.append(f"<div class=\"bar\"><div class=\"fill\"></div></div>")
+    out.append(QM_CSS.replace("__PCT__", f"{int(round(100 * derived['done'] / derived['total'])) if derived['total'] else 0}"))
+    out.append("</style></head><body><div class=\"wrap\">")
+    out.append(f"<header class=\"top\"><h1>QUARTERMASTER — {name}</h1>"
+               f"<span class=\"sub\">{esc(state['template']['id'])} template v{esc(state['template']['version'])} · "
+               f"{derived['done']}/{derived['total']} steps done · board in {QM_DIR}/{STATE_FILE}</span></header>")
+    out.append("<div class=\"bar\"><div class=\"fill\"></div></div>")
     out.append("<div class=\"chips\">" + "".join(
         f"<span class=\"chip{' done' if p['complete'] else ''}\">{esc(p['label'])} {p['counts']['done']}/{p['denom']}</span>"
         for p in derived["phases"]) + "</div>")
-    out.append(f"<div class=\"banner\">{esc(derived['banner'])}</div>")
+    out.append(f"<div class=\"flash\">{esc(derived['banner'])}</div>")
 
     # Needs you
     needs = [s for s in state["steps"] if st[s["id"]]["state"] == "actionable" and
@@ -593,7 +686,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
         locked = [s for s in rows if st[s["id"]]["state"] == "locked"]
         done = [s for s in rows if st[s["id"]]["state"] in ("done", "cancelled")]
         label = esc(p["label"])
-        out.append(f"<details class=\"sec\" open><summary>{label} <span class=\"cnt\">{p['counts']['done']}/{p['denom']} done"
+        out.append(f"<details class=\"sec ph-{p['id']}\" open><summary>{label} <span class=\"cnt\">{p['counts']['done']}/{p['denom']} done"
                    f" · {len(act)} ready · {len(locked)} locked</span></summary>")
         if act:
             out.append("<ul>")
@@ -617,10 +710,14 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
             out.append("<details><summary class=\"muted\">Done / cancelled (" + str(len(done)) + ")</summary><ul>")
             for s in done:
                 info = st[s["id"]]
-                tag = "cancelled" if info["state"] == "cancelled" else ("terminal done via override" if info.get("how") == "override" else "done")
-                out.append(f"<li class=\"row locked\"><span class=\"t\">✓ {esc(s['title'])}<div class=\"lock\">{esc(tag)}"
-                           f"{' · ' + esc(info.get('reason','')) if info.get('reason') else ''}</div></span>"
-                           f"<span class=\"id\">{esc(s['id'])}</span></li>")
+                resline = _resolution_line(info)
+                undo = ""
+                if info.get("resolution", {}).get("how") in ("attest", "override", "cancelled"):
+                    undo = f"<button class=\"no\" data-hermes-send=\"QM: reopen {esc(s['id'])}\">↺ Undo</button>"
+                what = "–" if info["state"] == "cancelled" else "✓"
+                out.append(f"<li class=\"row\"><span class=\"t\">{what} {esc(s['title'])}"
+                           f"<div class=\"res\">{esc(resline)}</div></span>"
+                           f"<span class=\"id\">{esc(s['id'])}</span>{undo}</li>")
             out.append("</ul></details>")
         out.append("</details>")
 
@@ -636,8 +733,9 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                        f"{esc(st[s['id']]['reason'])}</div></span><span class=\"id\">{esc(s['id'])}</span></li>")
         out.append("</ul>")
     out.append("</details>")
-    out.append("<div class=\"muted\">Say “show me the QM board” in chat to refresh · buttons send a prompt that runs the qm CLI.</div>")
-    out.append("</body></html>")
+    out.append("<div class=\"foot\">Say “show me the QM board” in chat to refresh · buttons send a prompt that runs the qm CLI · "
+               "system checks are re-derived from ARK on every render.</div>")
+    out.append("</div></body></html>")
     return "\n".join(out)
 
 
@@ -795,17 +893,78 @@ def cmd_reopen(root: Path, sid: str) -> int:
     with StateLock(root):
         state = load_state(root)
         s = step_by_id(state, sid)
-        changed = False
-        for k in ("cancelled", "attest", "done_override"):
-            if k in s:
-                s.pop(k, None)
-                changed = True
-        if not changed:
+        d = derive(root, state)
+        marks = [k for k in ("cancelled", "attest", "done_override") if k in s]
+        if not marks:
+            st = d["status"][sid]
+            if st["state"] == "done" and st.get("how") == "system":
+                ev = (st.get("resolution") or {}).get("evidence") or {}
+                where = ev.get("payload") or ev.get("package") or ev.get("path") or "(ARM probe)"
+                raise QmError(f"{sid} is done by the system gate ({(s.get('gate') or {}).get('kind')}) — "
+                              f"evidence: {where}. Change ARK to undo (e.g. revoke the verdict or publish a "
+                              f"replacement); QM re-derives it.", 1)
             print(f"{sid}: nothing to reopen")
             return 0
-        append_event(root, "reopen", step=sid)
+        for k in marks:
+            s.pop(k, None)
+        append_event(root, "reopen", step=sid, cleared=marks)
         save_state(root, state)
-    print(f"reopened {sid}")
+    print(f"reopened {sid} (cleared {', '.join(marks)})")
+    return 0
+
+
+def cmd_history(root: Path, sid: str, as_json: bool) -> int:
+    state = load_state(root)
+    s = step_by_id(state, sid)
+    d = derive(root, state)
+    st = d["status"][sid]
+    events = []
+    evf = qm_paths(root)[2]
+    if evf.is_file():
+        for line in evf.read_text().splitlines():
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            if rec.get("step") == sid:
+                events.append(rec)
+    gate_live = None
+    g = s.get("gate") or {}
+    if g.get("kind") != "attest":
+        ok, msg, ev = check_gate(root, g, s)
+        gate_live = {"ok": ok, "message": msg, "evidence": ev}
+    out = {"id": sid, "title": s.get("title"), "phase": s.get("phase"), "gate": g,
+           "needs": s.get("needs") or [], "notes": s.get("notes", ""),
+           "markers": {k: s[k] for k in ("attest", "done_override", "cancelled") if k in s},
+           "status": st, "gate_live": gate_live, "events": events}
+    if as_json:
+        print(json.dumps(out, indent=2))
+        return 0
+    print(f"{sid} — {s.get('title')}  [{st['state']}{'/' + st.get('how', '') if st.get('how') else ''}]")
+    res = st.get("resolution")
+    if res:
+        print(f"  resolved: how={res.get('how')} by={res.get('by')} at={res.get('at')}")
+        if res.get("note"):
+            print(f"  note: {res['note']}")
+        ev = res.get("evidence") or {}
+        if ev:
+            if ev.get("payload"):
+                print(f"  linked file: {ev.get('payload')}  sha256={str(ev.get('sha256'))[:16]}…  (package {ev.get('package')})")
+            elif ev.get("package"):
+                print(f"  linked package: {ev.get('package')} ({ev.get('verifier', ev.get('gate', ''))})")
+    if st["state"] == "locked":
+        print(f"  locked: {st.get('reason')}")
+    if st["state"] == "actionable" and st.get("hint"):
+        print(f"  hint: {st['hint']}")
+    if gate_live is not None:
+        print(f"  gate {g.get('kind')}: {'satisfied' if gate_live['ok'] else 'not satisfied'} — {gate_live['message']}")
+        for k, v in (gate_live.get("evidence") or {}).items():
+            print(f"    {k}: {v}")
+    if events:
+        print("  events:")
+        for e in events:
+            extra = {k: v for k, v in e.items() if k not in ("ts", "event", "step")}
+            print(f"    {e.get('ts')} {e.get('event')} {extra if extra else ''}")
     return 0
 
 
@@ -914,7 +1073,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("cancel", help="cancel a step with a reason")
     p.add_argument("step")
     p.add_argument("--reason", default=None)
-    p = sub.add_parser("reopen", help="clear cancel/attest/override markers on a step")
+    p = sub.add_parser("reopen", help="undo a director mark (attest/override/cancel) — system gates are undone in ARK")
+    p.add_argument("step")
+    p = sub.add_parser("history", help="show who marked a step done / evidence / events for a step")
     p.add_argument("step")
     p = sub.add_parser("board", help="render the static inline board (HTML)")
     p.add_argument("--out", default=None)
@@ -947,6 +1108,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_cancel(root, args.step, args.reason)
         if args.cmd == "reopen":
             return cmd_reopen(root, args.step)
+        if args.cmd == "history":
+            return cmd_history(root, args.step, args.json)
         if args.cmd == "board":
             return cmd_board(root, args.out, args.json)
     except QmError as e:

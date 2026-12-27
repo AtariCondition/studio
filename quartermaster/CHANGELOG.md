@@ -1,5 +1,18 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.1 (2026-12-27)
+- Audit/undo: every done step resolves with a record (`how` attest/override/system/cancelled, `by`, `at`,
+  `note`); system-done evidence lists the linked ARK payload path, package, sha256 and verdict (by/at/note)
+  or verified delivery package. New `qm history <step>` (text or `--json`). `qm reopen` clears director marks
+  only; system-done steps refuse reopen with the evidence and instruction to change ARK. Board Done list
+  shows resolution lines and Undo buttons for director marks; cancelled rows show reopen.
+- Board styling switched to the lucasai palette (light #f6f6f4 / dark #14161a, gold accent, emerald/amber/
+  red/cyan/violet tokens) for consistency with lucasai.fyi; header/chips/flash/phase left-border accents.
+- QM steps are explicitly NOT mirrored to Hermes Kanban (SPEC §3b, ADR 0004, test asserts qm.py has no
+  kanban integration).
+- Tests: 16/16 (adds evidence/history, attest resolution + undo, reopen-refusal for system steps, board
+  resolution/undo/palette, no-kanban).
+
 ## v0.1 — 2026-12-27
 - Built `qm.py` CLI (Python stdlib + jsonschema optional): `init/status/next/doctor/attest/done/edit/
   cancel/reopen/board`, `--root`, `--json`; exit codes 0/1/2/3.
