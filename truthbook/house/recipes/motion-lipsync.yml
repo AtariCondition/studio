@@ -1,0 +1,9 @@
+schema_version: "1.0"
+id: motion-lipsync
+model: minimax-h3
+steps: [motion]
+description: "Audio-driven lip-sync clip prompt: framing, subject, action, camera, dialogue context, look, scale, negatives. Audio carries the voice; prompt carries the staging."
+template: |
+  {framing}. {subject}. Action: {action}. Camera: {camera}. Dialogue context: "{dialogue}". Lighting: {lighting}. Palette: {palette}. Scale: {scale}. Avoid: {negatives}.
+slots: [subject, action, camera, dialogue, framing, lighting, palette, scale, negatives]
+status: canon

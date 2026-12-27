@@ -358,6 +358,34 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
                 return True, msg, ev
             last, last_ev = msg, ev
         return False, last, last_ev
+    if kind == "truthbook-approved":
+        meta_p = root / "truthbook" / "truthbook.json"
+        if not meta_p.is_file():
+            return False, "no truthbook yet", {}
+        try:
+            meta = json.loads(meta_p.read_text(encoding="utf-8"))
+        except Exception as e:
+            return False, f"truthbook.json unreadable: {e}", {}
+        what = str(gate.get("what", "soul"))
+        if what == "soul":
+            info = meta.get("soul") or {}
+            ok = info.get("status") == "approved"
+            return ok, (f"soul v{info.get('version', 0)} approved" if ok else "soul not approved yet"), \
+                {"truthbook": "truthbook/truthbook.json", "what": "soul", **info}
+        if what == "canon":
+            m = int(gate.get("min_version", 1))
+            v = int((meta.get("canon") or {}).get("version", 0))
+            ok = v >= m
+            return ok, (f"canon v{v}" if ok else f"canon v{v} < required v{m}"), \
+                {"truthbook": "truthbook/truthbook.json", "what": "canon", "version": v, "required": m}
+        if what == "breakdown":
+            bdir = root / "truthbook" / "breakdowns"
+            fs = sorted(p for p in bdir.glob("*.yml")) if bdir.is_dir() else []
+            ok = bool(fs)
+            return ok, (f"breakdown batch approved ({fs[-1].name})" if ok else "no approved breakdown batch"), \
+                {"truthbook": "truthbook/truthbook.json", "what": "breakdown",
+                 "batch": fs[-1].relative_to(root).as_posix() if fs else None}
+        return False, f"unknown truthbook-approved what={what!r}", {}
     if kind == "deliverable-verified":
         ddir = root / "deliverables"
         if not ddir.is_dir():
@@ -1084,6 +1112,106 @@ def cmd_reopen(root: Path, sid: str) -> int:
     return 0
 
 
+def cmd_expand(root: Path, batch_path: str) -> int:
+    """Expand the QM plan from an approved TRUTHBOOK breakdown batch (adds assets/scenes/shots + needs)."""
+    if not (root / ".qm" / "qm.json").is_file():
+        raise QmError(f"{root}: no QM board yet — run `qm init` first", 2)
+    bp = Path(batch_path)
+    if not bp.is_absolute():
+        bp = bp if bp.exists() else (root / bp)
+    if not bp.is_file():
+        raise QmError(f"batch file not found: {batch_path}", 2)
+    try:
+        import yaml
+    except ImportError:
+        raise QmError("PyYAML required for expand (batch is YAML)", 2)
+    doc = yaml.safe_load(bp.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or (not doc.get("assets") and not doc.get("scenes")):
+        raise QmError(f"{bp}: not a breakdown batch (need assets and/or scenes)", 1)
+    batch_id = str(doc.get("id") or bp.stem)
+    with StateLock(root):
+        state = load_state(root)
+        existing = {s["id"] for s in state["steps"]}
+        added: list[str] = []
+        skipped = 0
+        base_note = f"from breakdown {batch_id}"
+
+        def add(step: dict) -> None:
+            nonlocal skipped
+            if step["id"] in existing:
+                skipped += 1
+                return
+            step["notes"] = base_note
+            state["steps"].append(step)
+            existing.add(step["id"])
+            added.append(step["id"])
+
+        # ---- assets from the batch
+        for a in doc.get("assets") or []:
+            aid = a["asset_id"]
+            typ = a.get("type") or aid.split("-", 1)[0]
+            kind_word = {"chr": "character", "prp": "prop", "loc": "location", "fx": "effect"}.get(typ, "asset")
+            pre = f"asset:{aid}"
+            add(_step(f"{pre}:sheet", "assets", f"{aid} — description sheet", {"kind": "attest"},
+                      desc=f"tells reference models what the {kind_word} looks like: look, wardrobe, era, marks, palette"))
+            add(_step(f"{pre}:design", "assets", f"{aid} — design / reference stills",
+                      {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "design"},
+                      [f"{pre}:sheet"],
+                      desc=f"reference stills that lock the {kind_word}'s look for approval"))
+            if typ == "chr":
+                add(_step(f"{pre}:voice", "assets", f"{aid} — voice takes",
+                          {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "voice"},
+                          [f"{pre}:sheet"], desc="voice takes used for dialogue and lip-sync"))
+
+        # ---- scenes + shots from the batch
+        for sc in doc.get("scenes") or []:
+            scid = sc["scene_id"]
+            for sid_, title, desc in (
+                (f"scene:{scid}:score-sheet", f"{scid} — score cue sheet",
+                 "what the score should do per scene and where it enters and leaves"),
+                (f"scene:{scid}:score", f"{scid} — score render",
+                 "original score cue — generated separately, never baked into shots"),
+            ):
+                if sid_.endswith(":score-sheet"):
+                    add(_step(sid_, "finishing", title, {"kind": "attest"}, desc=desc))
+                else:
+                    add(_step(sid_, "finishing", title,
+                              {"kind": "ark-approved", "scope": "asset", "asset_id": "fx-score", "step": "sound"},
+                              desc=desc))
+            assets_needed = [f"asset:{x}:{s}" for x in (sc.get("assets") or [])
+                             if f"asset:{x}:sheet" in existing or f"asset:{x}:design" in existing
+                             for s in ("sheet", "design") if f"asset:{x}:{s}" in existing]
+            for sh in sc.get("shots") or []:
+                sq, shid = sh["sequence_id"], sh["shot_id"]
+                pre = f"shot:{sq}/{shid}"
+                base = {"scope": "shot", "sequence_id": sq, "shot_id": shid}
+                add(_step(f"{pre}:brief", "shots", f"{shid} — shot brief + beat sheet",
+                          {"kind": "ark-validated", "level": "L1"},
+                          desc="framing, action, camera move, dialogue and beat timings for the shot"))
+                add(_step(f"{pre}:visual", "shots", f"{shid} — storyboard / keyframes",
+                          {"kind": "ark-approved", **base, "step": "visual"},
+                          [f"{pre}:brief"] + assets_needed,
+                          desc="storyboard / keyframe stills that prove the shot before motion"))
+                add(_step(f"{pre}:slate", "shots", f"{shid} — shot audio slate (dialogue+foley, padded)",
+                          {"kind": "ark-approved", **base, "step": "sound", "product": "slate"}, [f"{pre}:brief"],
+                          desc="dialogue + foley audio padded to the beat timings — the audio reference the clip bakes in"))
+                add(_step(f"{pre}:motion-draft", "shots", f"{shid} — motion draft (cheap pass)", {"kind": "attest"},
+                          [f"{pre}:visual"], desc="cheap pass to prove staging and timing before the final render"))
+                add(_step(f"{pre}:motion-final", "shots", f"{shid} — motion final (baked sound)",
+                          {"kind": "ark-approved", **base, "step": "motion"}, [f"{pre}:visual", f"{pre}:slate"],
+                          desc="final animated clip with baked sound — lip-sync when there is dialogue"))
+                add(_step(f"{pre}:qa", "shots", f"{shid} — shot QA (picture + sync + beats)", {"kind": "attest"},
+                          [f"{pre}:motion-final"], desc="check picture, sync and beats before the shot is approved"))
+                add(_step(f"{pre}:stems", "shots", f"{shid} — stems extraction (dialogue/foley/ambience)",
+                          {"kind": "ark-approved", **base, "step": "sound", "product": "stems"}, [f"{pre}:motion-final"],
+                          desc="separate dialogue / foley / ambience stems so sound can be mixed later"))
+        save_state(root, state)
+        append_event(root, "expand", batch=batch_id, added=len(added), skipped=skipped)
+    print(f"expanded from {batch_id}: added {len(added)} step(s) ({len(doc.get('assets') or [])} asset(s), "
+          f"{len(doc.get('scenes') or [])} scene(s)) · skipped {skipped} existing")
+    return 0
+
+
 def cmd_history(root: Path, sid: str, as_json: bool) -> int:
     state = load_state(root)
     s = step_by_id(state, sid)
@@ -1287,6 +1415,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", default=None)
     p = sub.add_parser("apply", help="apply one board draft op from JSON (used by the inline Save)")
     p.add_argument("payload")
+    p = sub.add_parser("expand", help="expand the plan from an approved TRUTHBOOK breakdown batch")
+    p.add_argument("--batch", required=True, help="path to truthbook/breakdowns/p-NNNN.yml")
     p = sub.add_parser("optional", help="mark a step optional (optional steps never block the phase or progress)")
     p.add_argument("step")
     p.add_argument("value", choices=["on", "off"])
@@ -1325,8 +1455,16 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_board(root, args.out, args.json)
         if args.cmd == "apply":
             return cmd_apply(root, args.payload)
+        if args.cmd == "expand":
+            return cmd_expand(root, args.batch)
         if args.cmd == "optional":
             return cmd_optional(root, args.step, args.value)
+    except BrokenPipeError:
+        try:
+            sys.stdout.close()
+        except Exception:
+            pass
+        return 0
     except QmError as e:
         print(f"qm: {e}", file=sys.stderr)
         return e.code

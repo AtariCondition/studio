@@ -1,0 +1,9 @@
+schema_version: "1.0"
+id: still-sketch
+model: flux-2-klein
+steps: [sketch]
+description: "Text-to-image sketch paragraph: subject, action, setting, composition, lighting, camera, palette, medium, negatives."
+template: |
+  {subject}, {action}, in {setting}. {framing} {lighting} {lens} Palette: {palette}. {style} Scale: {scale}. No readable text. Avoid: {negatives}.
+slots: [subject, action, setting, framing, lighting, lens, palette, style, scale, negatives]
+status: canon

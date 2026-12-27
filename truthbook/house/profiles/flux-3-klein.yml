@@ -1,0 +1,26 @@
+schema_version: "1.0"
+id: flux-3-klein
+title: "FLUX 3 Klein (Sogni render / reference-guided edit)"
+kind: image
+provider: sogni
+models: [flux-3-klein]
+cost_note: "~1.8 Spark per render (10 slots)"
+prompt_style:
+  order: [subject, action, setting, framing, lighting, lens, palette, medium, negatives]
+  notes:
+    - "Write the DELTA (what changes) + what is preserved; call the reference 'picture 1'."
+    - "The plugin passes up to 10 references as real image slots; overflow is vision-described."
+    - "One tight paragraph (~70-95 words) for new looks; delta phrasing for edits."
+caps: {max_refs: 10}
+forbid_terms: []
+pose_guidance:
+  - "State the pose explicitly and simply; no hand-in-pocket, no crossed legs, no hands near face."
+  - "Prefer head-to-mid-thigh or head-to-knee framing; one clean limb line beats a dramatic full-body pose."
+scale_guidance:
+  - "Anchor people and props against their surroundings in words ('door reaches her shoulder', 'sedan taller than the hood at her waist')."
+pitfalls:
+  - "Real trademarks and legible lettering are not reproducible; brief an abstract emblem and say 'no readable text'."
+  - "Fast open models fail on overlapping limbs; name the arms and legs you want."
+recipes: [still-edit]
+status: canon
+source: "media-ladder; config 2026-12-27"

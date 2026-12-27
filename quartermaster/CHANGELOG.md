@@ -1,5 +1,13 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.10 (2026-12-27)
+- `truthbook-approved` gate kind (`what`: soul | canon | breakdown) reads `<root>/truthbook/truthbook.json`.
+- `qm expand --batch truthbook/breakdowns/p-NNNN.yml`: idempotent expansion from an approved TRUTHBOOK
+  breakdown batch — adds asset steps (sheet/design/voice), scene score steps and shot steps (brief →
+  stems); shot `visual` needs the scene's asset sheet+design steps (so stills lock until characters/
+  locations are done). Steps carry `notes: from breakdown <id>`.
+- BrokenPipe handled cleanly when output is piped. Tests: 18/18.
+
 ## Unreleased — v0.1.9 (2026-12-27)
 - "open in chat" is an explicit small button on actionable rows (replaces clickable step titles); titles are
   plain text again. Removed duplicated locked-row block from the v0.1.8 edit.

@@ -1,5 +1,11 @@
 # Changelog — Production Studio
 
+## 2026-12-27 — TRUTHBOOK v0.1 built; QM v0.1.10 (expand + gate)
+- `truthbook/tb.py` + house pack (rules, model profiles, recipes, flow) + 16 tests; SPEC §7b build notes.
+- QM `expand --batch` and `truthbook-approved` gate; approving a breakdown batch auto-expands QM.
+- Scratch demo (`/opt/data/cache/scratch/tb-demo-project`): kickoff → canon → breakdown batch → QM 10→36
+  steps → compiled motion/visual prompts; ARK L1 clean.
+
 ## Unreleased
 - Scaffold created: layout, DEV-GUIDE, ADRs 0001–0003, ARK package copied in (canonical), QM/TRUTHBOOK spec
   drafts v0.1, scaffold smoke test.

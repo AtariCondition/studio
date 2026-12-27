@@ -1,0 +1,29 @@
+schema_version: "1.0"
+id: ltx25
+title: "LTX-2.5 (Sogni animate / first-frame, native dialogue)"
+kind: video
+provider: sogni
+models: [ltx25]
+cost_note: "~27 Spark per 7 s 768x1152 clip"
+prompt_style:
+  order: [subject, action, setting, camera, lighting, palette, scale, negatives]
+  notes:
+    - "No audio input: the model generates its own voice/lip-sync from a line quoted in the prompt (not the cast voice)."
+    - "First frame only (optional last frame via FLF template)."
+    - "8-step distilled: explicit step-by-step mechanics plus negatives fix mechanical beats; stacking four beats lost the wink."
+caps: {max_physical_prop_beats: 1, min_clip_seconds: 5}
+forbid_terms: [music, musical, score, soundtrack, song]
+pose_guidance:
+  - "Choose poses it keeps robustly; avoid complex hand/prop manipulation and multi-beat acting in one clip."
+  - "It keeps a still's character, outfit and car reliably; doesn't reason about small-prop physics — spell out the human sequence."
+scale_guidance:
+  - "Repeat scale anchors; it holds first-frame proportions but drifts if a new object enters without a size cue."
+pitfalls:
+  - "LTX-2.5 'native dialogue' is its own generated voice — for recorded cast lines use minimax-h3 instead."
+  - "ltx25-ia2v (still+audio) takes audio as ambience only and does not move the mouth (lip_sync: false option)."
+  - "'Not clapping' style negatives fixed a slap-for-clap miss."
+notes:
+  - "One physical prop beat per clip; split beats across clips."
+recipes: [motion-animate]
+status: canon
+source: "media-ladder; verified LTX-2.5 skater2 test 2026-12-27"

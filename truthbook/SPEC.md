@@ -1,6 +1,6 @@
 # TRUTHBOOK — specification
 
-Status: **draft v0.2** (concept agreed 2026-12-27; not built). Working name; earlier alias "HOUSE RULES" / "production bible".
+Status: **v0.1 built** (2026-12-27; core CLI/store/house pack/compile+lint, 16/16 tests); concept agreed at v0.2. Working name; earlier alias "HOUSE RULES" / "production bible".
 Owns: how we do things on this project — project soul, world canon, department rules, references with
 metadata, the instructions agents/workers execute to the generative models, and the intake → breakdown path.
 Does NOT own: file structure/hygiene (ARK) or the production plan/progress (QM). Assets and deliverables live
@@ -119,6 +119,30 @@ construction: same book, same rules, every shot.
 - No file naming/hygiene rules (ARK owns them).
 - No steps/scheduling/progress tracking (QM owns it; the book only reports approval status that QM gates on).
 - No asset bytes or deliverables (ARK owns them; the book links by productRef + sha256).
+
+## 7b. Built in v0.1 (what exists now)
+
+- **Store:** `<ark_root>/truthbook/` — `truthbook.json` (meta: schema 1.0, house pin, soul/canon/rules versions),
+  `soul.md`, `canon.yml`, `rules.yml`, `refs.yml`, `intake/{kickoff,questionnaire,answers}.md`,
+  `proposals/p-NNNN.yml`, `breakdowns/p-NNNN.yml` (approved batches), `truthbook.events.jsonl`, and
+  `_house/` (pinned copy of the studio house pack at init — projects are self-contained/reproducible).
+- **CLI (`truthbook/tb.py`):** `init`, `intake`, `propose <soul|fact|rule|breakdown>`, `approve`, `reject`,
+  `status`, `show`, `compile`, `lint`, `log`, `doctor`; `--json` on status/log/doctor/compile/lint; exit 0/1/2.
+  Agents propose; only `approve` writes canon/soul/rules/breakdowns; rejected proposals stay rejected.
+- **House pack (`truthbook/house/`, copied to `_house`):** `rules.yml` (10 studio rules), `profiles/`
+  (`flux-3-klein`, `flux-2-klein`, `gpt-image-2`, `minimax-h3`, `ltx25`), `recipes/` (`still-sketch`,
+  `still-edit`, `still-final`, `motion-lipsync`, `motion-animate`), `flow.yml` (baseline production flow
+  assumptions), `house.json` (id `house`, version `0.1.0`).
+- **Compile + lint:** `tb compile --step S [--model P] [--asset ID | --shot SQ/SH] --brief ...` fills a recipe
+  with brief + canon (palette/style/scale/ban terms) + ARK asset record/shot brief, lints forbidden terms
+  (house + project + profile + canon bans) and required negatives, and prints provenance (profile, recipe,
+  house, canon version, rule ids). Dry run only — it does not render or spend money.
+- **QM integration:** `qm expand --batch truthbook/breakdowns/p-NNNN.yml` adds asset/scene/shot steps + `needs`
+  edges (shot visual needs the scene assets' sheet+design); `tb approve` of a breakdown auto-expands an
+  existing QM board; new gate kind `truthbook-approved` (`what`: soul | canon | breakdown).
+- **Tests:** `truthbook/tests/test_tb.py` — 16/16; `quartermaster/tests/test_qm.py` — 18/18.
+- **Not built yet:** studio.lucasai.fyi views/forms (issue #7), per-asset sheet facts in truthbook,
+  ARK placeholder creation from a batch (crew does it by hand now), prompt provenance stored on run receipts.
 
 ## 8. Maintenance (ADR 0003)
 

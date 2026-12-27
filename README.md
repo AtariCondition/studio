@@ -29,3 +29,18 @@ cd quartermaster && python3 -m unittest discover -s tests   # QM tests (16)
 Business Source License 1.1 — see LICENSE. Free to use to make productions (works made with it are your own,
 no obligations); selling the Licensed Work itself or a hosted/managed service built on it needs a commercial
 licence — open a Licensing issue on the repository.
+
+## TRUTHBOOK (v0.1)
+
+```
+cd truthbook && python3 -m unittest discover -s tests        # 16 tests
+python3 truthbook/tb.py --root <ark_root> init                # create truthbook/ + pin house pack
+python3 truthbook/tb.py --root <ark_root> status
+python3 truthbook/tb.py --root <ark_root> propose soul --text "..."
+python3 truthbook/tb.py --root <ark_root> propose fact --json '{"id":"era","type":"fact","statement":"..."}'
+python3 truthbook/tb.py --root <ark_root> propose breakdown --file batch.yml
+python3 truthbook/tb.py --root <ark_root> approve p-0001 --note "..."     # breakdown auto-expands QM
+python3 truthbook/tb.py --root <ark_root> compile --step motion --brief "subject: ..."
+python3 truthbook/tb.py --root <ark_root> lint --step motion --prompt "..."
+```
+House pack: `truthbook/house/` (rules.yml, profiles/, recipes/, flow.yml) — copied into each project at init.

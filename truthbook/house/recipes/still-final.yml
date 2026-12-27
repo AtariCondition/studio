@@ -1,0 +1,9 @@
+schema_version: "1.0"
+id: still-final
+model: gpt-image-2
+steps: [design, visual]
+description: "Final-tier edit/repair: what changes, what is preserved, framing, lighting, negatives."
+template: |
+  {action}. {subject}. Preserve: {preserve}. Framing: {framing}. Lighting: {lighting}. Palette: {palette}. Scale: {scale}. Avoid: {negatives}.
+slots: [subject, action, framing, lighting, palette, preserve, scale, negatives]
+status: canon

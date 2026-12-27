@@ -1,0 +1,31 @@
+schema_version: "1.0"
+id: minimax-h3
+title: "MiniMax H3 (audio-driven lip-sync ia2v; FastH3 Turbo draft / two-stage final)"
+kind: video
+provider: sogni
+models: [minimax-h3-fasth3-ia2v-turbo, minimax-h3-fasth3-ia2v-2stage]
+cost_note: "FastH3 Turbo ~4 Spark/s (min clip 6 s); two-stage final ~10 Spark/s"
+prompt_style:
+  order: [shot framing, subject, action, camera, dialogue context, lighting, palette, negatives]
+  notes:
+    - "Audio drives the lip-sync; the clip duration is fitted to the padded audio, clamped to the 6 s floor."
+    - "Quote the line only as context; the recorded cast voice in the audio is the source of truth."
+    - "Keyframes (up to 8) can pin beats: each extra keyframe adds 0.75 s of billed output."
+caps: {max_speakers_per_clip: 1, max_physical_prop_beats: 1, min_clip_seconds: 6, max_keyframes: 8}
+forbid_terms: [music, musical, score, soundtrack, song]
+pose_guidance:
+  - "Talking shots: single-face still, facing camera, mouth unobstructed (vision-check before spending)."
+  - "One speaker per clip; keep poses stable and simple so the lip-sync model tracks one mouth."
+  - "Hands away from the face; avoid complex two-person blocking in one clip."
+scale_guidance:
+  - "Repeat scale anchors in the prompt when a person and a prop/vehicle share the frame; keep proportions from the first frame intact."
+pitfalls:
+  - "Audio length = clip length: pad the dialogue bed to full clip length or the mouth keeps moving after the line."
+  - "Two people talking in one clip invites the wrong-mouth failure."
+  - "No music/score/soundtrack/song in the prompt — score is a separate finishing deliverable."
+notes:
+  - "Use the approved keeper still (rejected stills are hard-blocked)."
+  - "Draft on Turbo; only promote to two-stage final after the director approves the draft of the same still+audio."
+recipes: [motion-lipsync]
+status: canon
+source: "media-ladder; verified H3 padded-audio test 2026-12-26"

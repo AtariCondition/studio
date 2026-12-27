@@ -1,0 +1,9 @@
+schema_version: "1.0"
+id: motion-animate
+model: ltx25
+steps: [motion]
+description: "First-frame animation prompt (no audio input; model generates its own dialogue from a quoted line). One physical beat."
+template: |
+  {framing}. {subject}. Action: {action}. Camera: {camera}. Setting: {setting}. Lighting: {lighting}. Palette: {palette}. Scale: {scale}. {dialogue} Avoid: {negatives}.
+slots: [subject, action, camera, dialogue, framing, setting, lighting, palette, scale, negatives]
+status: canon

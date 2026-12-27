@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Tests for TRUTHBOOK v0.1 (tb.py) against scratch copies of the ARK example project."""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+TB_DIR = HERE.parent
+STUDIO = TB_DIR.parent
+TB = TB_DIR / "tb.py"
+QM = STUDIO / "quartermaster" / "qm.py"
+VALIDATE = STUDIO / "ark" / "validate.py"
+EXAMPLE = STUDIO / "ark" / "examples" / "example-project"
+
+
+def tb(*args: str, root: Path):
+    cmd = [sys.executable, str(TB), "--root", str(root)] + list(args)
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def qm(*args: str, root: Path):
+    cmd = [sys.executable, str(QM), "--root", str(root)] + list(args)
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def fresh() -> tuple[Path, Path]:
+    tmp = Path(tempfile.mkdtemp(prefix="tb-test-"))
+    root = tmp / "p"
+    shutil.copytree(EXAMPLE, root)
+    return tmp, root
+
+
+class TestTruthbook(unittest.TestCase):
+    def setUp(self):
+        self.tmp, self.root = fresh()
+        r = tb("init", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _propose(self, kind: str, payload) -> str:
+        r = tb("propose", kind, "--json", json.dumps(payload), root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.split()[1]
+
+    # ---- init / status / doctor / intake
+    def test_init_creates_store_and_pins_house(self):
+        tdir = self.root / "truthbook"
+        for rel in ("truthbook.json", "soul.md", "canon.yml", "rules.yml", "refs.yml",
+                    "intake/kickoff.md", "intake/questionnaire.md", "_house/house.json",
+                    "_house/rules.yml", "_house/profiles/minimax-h3.yml", "_house/recipes/motion-lipsync.yml"):
+            self.assertTrue((tdir / rel).is_file(), rel)
+        meta = json.loads((tdir / "truthbook.json").read_text())
+        self.assertEqual(meta["schema_version"], "1.0")
+        self.assertEqual(meta["house"]["id"], "house")
+        self.assertEqual(meta["project_id"], "example-project")
+        q = (tdir / "intake" / "questionnaire.md").read_text()
+        self.assertIn("Scale anchors", q)
+        self.assertIn("Aesthetic rules", q)
+
+    def test_status_and_doctor_healthy(self):
+        r = tb("status", "--json", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        info = json.loads(r.stdout)
+        self.assertEqual(info["canon"]["version"], 0)
+        self.assertEqual(info["house"]["id"], "house")
+        r = tb("doctor", "--json", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue(json.loads(r.stdout)["ok"])
+
+    def test_intake_writes_kickoff_questionnaire_answers(self):
+        r = tb("intake", "--kickoff", "@" + str(self.root / "project.md"),
+               "--answers", "Premise: a skater on her coupe.", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Example Project", (self.root / "truthbook/intake/kickoff.md").read_text())
+        self.assertIn("Premise", (self.root / "truthbook/intake/answers.md").read_text())
+        log = tb("log", "--json", root=self.root)
+        self.assertTrue(any(e["event"] == "intake" for e in json.loads(log.stdout)))
+
+    # ---- soul
+    def test_propose_approve_soul_and_reject_stays_rejected(self):
+        pid = self._propose("soul", "A sun-faded 1997 evening: smoke, chrome and a wink.")
+        self.assertEqual(pid, "p-0001")
+        r = tb("approve", pid, "--note", "yes", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        meta = json.loads((self.root / "truthbook/truthbook.json").read_text())
+        self.assertEqual(meta["soul"]["status"], "approved")
+        self.assertEqual(meta["soul"]["version"], 1)
+        self.assertIn("sun-faded", (self.root / "truthbook/soul.md").read_text())
+        # new soul proposal -> reject -> stays rejected, cannot be approved later
+        pid2 = self._propose("soul", "Wrong tone.")
+        r = tb("reject", pid2, "--note", "too glossy", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = tb("approve", pid2, root=self.root)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("rejected", r.stderr)
+        self.assertNotIn("Wrong tone", (self.root / "truthbook/soul.md").read_text())
+
+    def test_soul_tamper_detected_by_doctor(self):
+        pid = self._propose("soul", "Original approved soul.")
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        (self.root / "truthbook/soul.md").write_text("Silently edited.")
+        r = tb("doctor", "--json", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(any("sha mismatch" in p for p in json.loads(r.stdout)["problems"]))
+
+    # ---- canon facts
+    def test_canon_fact_approve_replaces_same_id_and_bumps_version(self):
+        p1 = self._propose("fact", {"id": "era", "type": "fact", "statement": "Era is 1997 Southern California."})
+        p2 = self._propose("fact", {"id": "palette", "type": "palette", "statement": "amber, dusty teal"})
+        p3 = self._propose("fact", {"id": "era", "type": "fact", "statement": "Era is 1997 Southern California; no smartphones."})
+        for p in (p1, p2, p3):
+            self.assertEqual(tb("approve", p, root=self.root).returncode, 0)
+        canon = yaml.safe_load((self.root / "truthbook/canon.yml").read_text())
+        ids = [f["id"] for f in canon["facts"]]
+        self.assertEqual(ids, ["era", "palette"])
+        era = next(f for f in canon["facts"] if f["id"] == "era")
+        self.assertIn("no smartphones", era["statement"])
+        meta = json.loads((self.root / "truthbook/truthbook.json").read_text())
+        self.assertEqual(meta["canon"]["version"], 3)
+
+    # ---- rules + lint + compile
+    def test_project_rule_is_applied_by_lint(self):
+        pid = self._propose("rule", {
+            "id": "proj.motion.no-smoking",
+            "statement": "No smoking in this film's prompts.",
+            "scope": {"kind": "step", "steps": ["motion"]},
+            "enforcement": {"type": "forbid_terms", "terms": ["cigarette", "cigarette smoke"]},
+        })
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        r = tb("lint", "--step", "motion", "--prompt",
+               "Slow push-in on Ava as she lifts a cigarette. Avoid: no readable text.", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("proj.motion.no-smoking", r.stdout)
+        self.assertIn("cigarette", r.stdout)
+        # a visual prompt is out of the rule's step scope -> clean
+        r = tb("lint", "--step", "visual", "--prompt",
+               "Ava holds a cigarette. Avoid: no readable text.", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_house_rule_forbids_music_in_motion_prompt(self):
+        r = tb("lint", "--step", "motion", "--prompt",
+               "Slow push-in; upbeat soundtrack plays. Avoid: no readable text.", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("house.video.no-music", r.stdout)
+        self.assertIn("soundtrack", r.stdout)
+        # naming it only in the negatives clause does not trip the lint
+        r = tb("lint", "--step", "motion", "--prompt",
+               "Slow push-in on Ava. Avoid: music, no readable text.", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_compile_uses_canon_profile_recipe_and_provenance(self):
+        for payload in (
+            {"id": "palette", "type": "palette", "statement": "amber, dusty teal, faded denim"},
+            {"id": "era", "type": "fact", "statement": "Era is 1997; no modern vehicles.",
+             "forbid_terms": ["Tesla", "smartphone"]},
+            {"id": "scale-car", "type": "scale", "statement": "Ava is 5 ft 6; the coupe roof reaches her shoulder",
+             "cue": "coupe roof reaches her shoulder"},
+        ):
+            pid = self._propose("fact", payload)
+            self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        r = tb("compile", "--step", "motion", "--json", "--brief",
+               "subject: Ava on the coupe hood\naction: one slow drag, then exhale\n"
+               "dialogue: Be careful of some fast speed\nframing: vertical 9:16 medium shot\n"
+               "lighting: warm golden-hour sun from camera left", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        doc = json.loads(r.stdout)
+        p = doc["prompt"]
+        self.assertIn("amber, dusty teal", p)
+        self.assertIn("coupe roof reaches her shoulder", p)
+        self.assertNotIn("shoulder (coupe roof", p)  # no duplicate cue
+        self.assertIn("Tesla", p)  # canon ban terms -> negatives
+        prov = doc["provenance"]
+        self.assertEqual(prov["profile"].split("@")[0], "minimax-h3")
+        self.assertEqual(prov["recipe"].split("@")[0], "motion-lipsync")
+        self.assertIn("house.video.no-music", prov["rules"])
+        self.assertEqual(prov["canon"], "v3")
+        self.assertEqual(prov["lint"]["errors"], [])
+        # the prompt must not contain forbidden audio words in the body
+        body = p.split("Avoid:")[0].lower()
+        for w in ("music", "score", "soundtrack", "song"):
+            self.assertNotIn(w, body)
+
+    def test_compile_fails_lint_on_banned_term_from_canon(self):
+        pid = self._propose("fact", {"id": "era", "type": "fact", "statement": "Era is 1997.",
+                                     "forbid_terms": ["Tesla"]})
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        r = tb("compile", "--step", "motion", "--brief",
+               "subject: Ava driving a Tesla\naction: winks", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("canon era", r.stdout)
+        self.assertIn("Tesla", r.stdout)
+
+    def test_compile_reads_asset_record_and_shot_brief(self):
+        r = tb("compile", "--step", "visual", "--model", "flux-3-klein", "--asset", "chr-ava",
+               "--brief", "{\"action\":\"keep the reference look; swap background to a sunset parking lot\"}",
+               root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("Blonde lead", r.stdout)  # asset description -> preserve
+        self.assertIn("asset:chr-ava", r.stdout)
+        r = tb("compile", "--step", "visual", "--model", "gpt-image-2", "--shot", "sq010/sh0020",
+               "--brief", "{\"action\":\"clean up the hands\"}", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("Ava on the coupe hood", r.stdout)  # shot title -> subject
+        self.assertIn("shot:sq010/sh0020", r.stdout)
+
+    def test_compile_unknown_model_and_bad_slot_fail_cleanly(self):
+        r = tb("compile", "--step", "motion", "--model", "nope-9000", "--brief", "subject: x", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no model profile", r.stderr)
+        r = tb("compile", "--step", "motion", "--brief", "subject: x", "--slot", "badpair", root=self.root)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("key=value", r.stderr)
+
+    # ---- breakdown batches + QM expansion
+    def test_breakdown_batch_approval_writes_file_and_expands_qm(self):
+        self.assertEqual(qm("init", root=self.root).returncode, 0)
+        pid = self._propose("breakdown", {
+            "title": "First pass from script",
+            "assets": [
+                {"asset_id": "chr-jill", "type": "chr", "display_name": "Jill"},
+                {"asset_id": "chr-megan", "type": "chr", "display_name": "Megan"},
+                {"asset_id": "loc-megans-house", "type": "loc", "display_name": "Megan's house"},
+            ],
+            "scenes": [{
+                "scene_id": "sc001", "title": "Jill arrives at Megan's house",
+                "assets": ["chr-jill", "chr-megan", "loc-megans-house"],
+                "shots": [{"sequence_id": "sq001", "shot_id": "sh0001"}],
+            }],
+        })
+        r = tb("approve", pid, "--note", "looks right", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        batch = self.root / f"truthbook/breakdowns/{pid}.yml"
+        self.assertTrue(batch.is_file())
+        doc = yaml.safe_load(batch.read_text())
+        self.assertEqual(doc["assets"][0]["asset_id"], "chr-jill")
+        state = json.loads((self.root / ".qm/qm.json").read_text())
+        ids = {s["id"] for s in state["steps"]}
+        for sid in ("asset:chr-jill:sheet", "asset:chr-jill:design", "asset:chr-jill:voice",
+                    "asset:chr-megan:sheet", "asset:loc-megans-house:sheet",
+                    "shot:sq001/sh0001:brief", "shot:sq001/sh0001:visual",
+                    "scene:sc001:score-sheet"):
+            self.assertIn(sid, ids, sid)
+        visual = next(s for s in state["steps"] if s["id"] == "shot:sq001/sh0001:visual")
+        self.assertIn("asset:chr-jill:sheet", visual["needs"])
+        self.assertIn("asset:chr-jill:design", visual["needs"])
+        self.assertIn("asset:chr-megan:design", visual["needs"])
+        self.assertIn("asset:loc-megans-house:design", visual["needs"])
+        self.assertEqual(visual["needs"][0], "shot:sq001/sh0001:brief")
+        self.assertIn("from breakdown", visual["notes"])
+        # re-expanding the same batch is idempotent
+        r = qm("expand", "--batch", str(batch), root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("added 0 step(s)", r.stdout)
+        # board still renders and QM doctor stays healthy
+        self.assertEqual(qm("doctor", root=self.root).returncode, 0)
+        self.assertEqual(qm("board", root=self.root).returncode, 0)
+
+    def test_breakdown_batch_requires_asset_or_scene(self):
+        r = tb("propose", "breakdown", "--json", json.dumps({"title": "empty"}), root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("at least one asset or scene", r.stderr)
+        r = tb("propose", "breakdown", "--json", json.dumps({"assets": [{"asset_id": "BadId"}]}), root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("asset id invalid", r.stderr)
+
+    def test_truthbook_does_not_touch_ark_and_ark_stays_valid(self):
+        before = {p: p.read_bytes() for p in (self.root / "registries").rglob("*") if p.is_file()}
+        pid = self._propose("soul", "Soul text.")
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        after = {p: p.read_bytes() for p in (self.root / "registries").rglob("*") if p.is_file()}
+        self.assertEqual(before, after)
+        r = subprocess.run([sys.executable, str(VALIDATE), str(self.root), "--level", "L1"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_qm_truthbook_approved_gate(self):
+        self.assertEqual(qm("init", root=self.root).returncode, 0)
+        state = json.loads((self.root / ".qm/qm.json").read_text())
+        state["steps"].append({"id": "dev-soul", "phase": "development", "title": "Soul approved",
+                               "gate": {"kind": "truthbook-approved", "what": "soul"}, "needs": []})
+        (self.root / ".qm/qm.json").write_text(json.dumps(state, indent=2))
+        r = qm("--json", "status", root=self.root)
+        self.assertNotEqual(json.loads(r.stdout)["status"]["dev-soul"]["state"], "done")
+        pid = self._propose("soul", "A sun-faded 1997 evening.")
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        r = qm("--json", "status", root=self.root)
+        st = json.loads(r.stdout)["status"]["dev-soul"]
+        self.assertEqual(st["state"], "done")
+        self.assertEqual(st["how"], "system")
+        self.assertEqual(st["resolution"]["gate"], "truthbook-approved")
+
+
+if __name__ == "__main__":
+    unittest.main()

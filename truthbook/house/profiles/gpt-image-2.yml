@@ -1,0 +1,23 @@
+schema_version: "1.0"
+id: gpt-image-2
+title: "gpt-image-2 (Sogni final edit, 1K-4K)"
+kind: image
+provider: sogni
+models: [edit_image, gpt-image-2]
+cost_note: "~15-27 Spark depending on resolution/quality; 16 ref slots"
+prompt_style:
+  order: [delta, preserved, framing, lighting, negatives]
+  notes:
+    - "Write what changes and what stays ('fix the hands and legs; preserve composition and lighting')."
+    - "16 reference slots — pass every needed reference as a real image."
+caps: {max_refs: 16}
+forbid_terms: []
+pose_guidance:
+  - "Use for repair of hands/limbs; state the corrected limb line explicitly."
+scale_guidance:
+  - "Repeat the scale anchor if a person and object share the frame."
+pitfalls:
+  - "No readable text/trademarks."
+recipes: [still-final]
+status: canon
+source: "media-ladder"

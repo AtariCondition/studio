@@ -1,0 +1,38 @@
+schema_version: "1.0"
+flow:
+  id: production-flow
+  version: "0.1.0"
+  summary: "Baseline production flow assumptions baked into the studio stack so every relaunch does not re-answer the same questions."
+  phases:
+    - key: development
+      owns: "kickoff/pitch -> soul & canon drafts -> intake questionnaire -> script -> breakdown -> approved breakdown batch -> QM expansion"
+      assumptions:
+        - "Every project starts with a kickoff/pitch meeting (who/what/when/why/how + acts/beats)."
+        - "Intake answers live as markdown/YAML in the project truthbook, never an external form."
+        - "Agents propose; the director approves. Rejected proposals stay rejected."
+        - "Breakdown lands as a reviewable batch; approval expands QM + creates ARK placeholders (no silent plan growth)."
+    - key: assets
+      owns: "per-asset description sheet (truthbook) -> design/reference stills (approved in ARK) -> voice takes for characters"
+      assumptions:
+        - "Asset sheet descriptions come from truthbook canon + intake."
+        - "Rejected stills are tombstoned and never fed back into prompts."
+    - key: shots
+      owns: "shot brief -> visual keyframes -> padded audio slate -> motion draft (cheap tier) -> motion final -> QA -> stems"
+      assumptions:
+        - "Draft on the cheap model; never switch model family for the final without explicit director approval."
+        - "Lip-sync on for dialogue; audio bed padded to full clip length; one speaker per clip; one physical prop beat per clip."
+        - "No music/score/soundtrack/song in motion prompts; original score is a separate finishing step."
+    - key: finishing
+      owns: "scene score cues -> handoff package (finals by scene + stems + score + shot list)"
+    - key: close
+      owns: "archive + scratch prune + ARK L2 validation"
+  rules_of_thumb:
+    - "The director speaks in intent and scene descriptions; the crew compiles prompts from truthbook + model profile + recipe."
+    - "Prompt optimization is model-specific: every model has a profile and every prompt records the rule/profile/recipe versions used."
+    - "Emergent lessons become proposed rules with evidence, then approved versions — never silent prompt drift."
+    - "One source of truth: ARK holds files/verdicts; QM holds the plan; TRUTHBOOK holds truth and how we do things."
+  references:
+    qm_template: "quartermaster/qm.py TEMPLATE starter@0.1"
+    standard: "ark/STANDARD.md"
+status: canon
+source: "studio production method 2026-12-27"
