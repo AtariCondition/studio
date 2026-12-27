@@ -5,6 +5,21 @@ Status: **v0.1 built** (2026-12-27). Working name; earlier alias "FLOW". Impleme
 Owns: the production plan view — phases, steps, unlocks, progress, stalls, handoff readiness.
 Does NOT own: file rules (ARK) or project truth/rules (TRUTHBOOK).
 
+## 0. Core vs enhancements (optional)
+
+**Core (headless, portable):** `qm.py` + `qm-state.schema.json` + the ARK/TRUTHBOOK gates + the event log.
+The core is a CLI/JSON store any agent with the Studio skill can drive directly — `init`, `status`, `next`,
+`doctor`, `attest`, `done`, `edit`, `cancel`, `reopen`, `history`, `optional`, `apply`, `expand`, `board`.
+Nothing in the core requires Hermes, a chat, a browser, lucasai.fyi, or any particular UI.
+
+**Enhancements (optional, replaceable):** the inline chat board and its Hermes bridge (window.hermes.send /
+`::preview` / `open in chat`), the draft→Save browser interaction, the studio.lucasai.fyi page/tab views
+(full board, TRUTHBOOK view/edit, ARK stats), deploy plumbing (Cloudflare tunnel/host gate), and any other
+input/output layer. They are specified here so the reference implementation is reproducible, **not** as
+requirements: other teams may drive QM with their own scripts, a different board, a desktop app, a
+ticketing front-end, or no UI at all. The CLI acts and the JSON store are the contract; every UI is a
+client that runs CLI verbs (`qm apply`, `qm attest`, …) or reads `qm status --json`.
+
 ## 1. Purpose
 
 QM is the front-of-house sheet a producer/director reads: "on the QM board". It shows the production's
@@ -13,9 +28,9 @@ production has got, and when it is ready for a human editor. Most of its state i
 (published products, verdicts, validation) and TRUTHBOOK (manifest/rule approvals). It owns only the plan
 choices (steps for this production, edits, cancels, attestations, notes).
 
-## 2. Views
+## 2. Enhancement: views (optional)
 
-One board, three tabs:
+Reference UI only — skip entirely if you drive the CLI directly. One board, three tabs:
 
 0. **Inline bridge note (Hermes):** the board is shown in chat with `::preview{file="…"}`. The
    interactive bridge (`data-hermes-send`) only works when the HTML file is inside the session's
@@ -25,15 +40,17 @@ One board, three tabs:
    `QM: <verb> <step-id> (root=<abs path>)`; prompts are capped at 500 chars, 1/second per frame.
 
 1. **Checklist** (default; the only interactive tab)
-   - **Draft → Save interaction (no live backend writes per click):** row buttons (Mark done / Edit note /
-     Cancel step / Undo) only edit a client-side draft; nothing happens in the backend until the user
-     presses **Save changes** (sticky bar shows "N unsaved changes"). **Discard** clears the draft. On Save
-     the page sends one hidden chat prompt per change — `QM: apply <root> <json>` (ops: attest, done,
-     edit, cancel, reopen) — through `window.hermes.send`, ≥1.15 s apart (bridge throttle 1/s), each under
-     the 500-char bridge cap; Hermes runs `python3 qm.py --root <root> apply '<json>'` for each. If the bridge
-     is unavailable the page says so and nothing is sent; notes/reasons are required for done/attest/cancel.
-   - Header: production name, overall progress bar, phase chips in waterfall order, a friendly status line
-     ("2/5 assets locked and loaded — you're on a roll"); a small celebratory banner when a phase completes.
+   - **Draft → Save interaction (no live backend writes per click):** row buttons only edit a
+     client-side draft; nothing happens in the backend until the user presses **Save changes** (sticky bar
+     shows "N unsaved changes"; **Discard** clears it). On Save the page sends one hidden chat prompt per
+     change — `QM: apply <root> <json>` (ops: attest, done, edit, cancel, reopen) — through
+     `window.hermes.send`, ≥1.15 s apart, each under the 500-char cap; Hermes runs
+     `python3 qm.py --root <root> apply '<json>'` for each. If the bridge is unavailable the page says so
+     and nothing is sent. Notes/reasons are optional (never required from the user).
+   - Header: production name, overall progress bar, phase chips in waterfall order, a quiet status line
+     (no encouragement banner; locked phases stay neutral so attention stays on what's next). Only phases
+     with actionable steps are expanded by default; done/removed, stalled and fully locked phases start
+     collapsed (the full view belongs to studio.lucasai.fyi or another UI).
    - Phases as sections in waterfall order. Within a phase: **actionable steps on top** (bright), **locked
      steps greyed underneath** with a lock reason ("needs: chr-ava design approved", "pre-production not
      finished in the book"). Done steps collapse to a ✓ count per phase.
@@ -41,11 +58,11 @@ One board, three tabs:
      "Character Sheet · tells reference models what the character looks like"), gate hint below, optional
      note input (`note (optional)`), then done/remove. Existing step notes show as `note: …`.
      Descriptions come from the template (`desc` field on each projected step; schema allows it).
-   - Row actions: **done** and **remove**, plus **undo** (shown once an action is drafted, freezing the row).
-     No note or reason is required from the user; notes remain optional in the CLI (`--note`).
-     Edit-note is gone (undo + redo covers it). On save the change is applied and the row resolves.
-     Done steps resolved by the director show an undo control; system-done rows cannot be undone here —
-     change ARK. Attest vs override is an internal detail (never shown as a button label).
+   - Row actions: **done** and **remove**, plus **undo** (shown once an action is drafted, freezing the row
+     and hiding its note input; a typed note is shown in the frozen label). **open in chat** on actionable
+     rows asks for `/compress QM step <id> at <root>` (refocus) then `QM: work <id> (root=…)`. Done/removed
+     rows are read-only: no input; a note, if any, is embedded as text (resolution line + `note: …`).
+     Edit-note is gone (undo covers it). Attest vs override is internal (never a button label).
    - Pre-production lock: until pre-production is complete — including character manifests and worldbuilding
      which live in TRUTHBOOK (status shown only) — everything downstream is greyed.
 2. **Needs you** — queue of steps waiting on a human decision (attest gates, override requests, stalls
@@ -80,8 +97,9 @@ checklist only.
 
 `attest` (human decision) · `file-exists` · `ark-validated` (ARK validate clean for target) ·
 `ark-published` (ARK product published, payload sha matches) · `ark-approved` (published + approved verdict
-in ARK verdicts) · `deliverable-verified` (ARK delivery package passes verification). Gates read ARK rules
-(ADR 0002); QM stores only the gate reference, never file-hygiene logic.
+in ARK verdicts) · `deliverable-verified` (ARK delivery package passes verification) ·
+`truthbook-approved` (`what`: `soul` | `canon` | `breakdown`, reads `truthbook/truthbook.json`). Gates read
+ARK/TRUTHBOOK on disk (ADR 0002); QM stores only the gate reference, never file-hygiene logic.
 
 ## 4b. How a step becomes done (no agent tick)
 
@@ -97,6 +115,15 @@ in ARK verdicts) · `deliverable-verified` (ARK delivery package passes verifica
 
 The step template is expected to evolve with TRUTHBOOK + the first real project (see GitHub issue: template
 v0.1 → v0.2); QM asks/records additions and required-vs-optional as the work reveals them.
+
+## 4c. Plan expansion from TRUTHBOOK breakdown batches
+
+`qm expand --batch truthbook/breakdowns/p-NNNN.yml` (also run automatically when `tb approve` approves a
+breakdown and `.qm/qm.json` exists) expands an existing board idempotently: adds asset steps (sheet,
+design, voice for characters), scene score steps, and shot steps (brief → visual → slate → motion-draft →
+motion-final → qa → stems); shot `visual` gets `needs` on the scene's asset sheet + design steps, so
+keyframes lock until those characters/locations are done. Added steps carry `notes: from breakdown <id>`.
+The core verb is CLI-only; any UI can expose it.
 
 ## 5. Production task template v0.1
 

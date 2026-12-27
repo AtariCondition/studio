@@ -30,6 +30,17 @@ Business Source License 1.1 — see LICENSE. Free to use to make productions (wo
 no obligations); selling the Licensed Work itself or a hosted/managed service built on it needs a commercial
 licence — open a Licensing issue on the repository.
 
+## Core and optional enhancements
+
+The **core** of each tool is headless and portable: ARK (standards + validator + publisher), QM (`qm.py` +
+JSON state + gates), TRUTHBOOK (`tb.py` + `truthbook/` store + house pack + compile/lint). The Studio skill
+teaches an agent to run them with no UI.
+
+Everything visual is an **optional enhancement**: the inline chat board and its Hermes bridge, draft→Save,
+"open in chat", the studio.lucasai.fyi subdomain with its QM/TRUTHBOOK/ARK tabs, forms, deploy plumbing.
+Other teams can skip all of it and use their own input/output (scripts, editor, another app) — the CLI acts,
+JSON/YAML store and file rules are the contract. QM SPEC §0 and TRUTHBOOK SPEC §0 spell this out.
+
 ## TRUTHBOOK (v0.1)
 
 ```

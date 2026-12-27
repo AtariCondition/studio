@@ -1,10 +1,26 @@
 # TRUTHBOOK — specification
 
-Status: **v0.1 built** (2026-12-27; core CLI/store/house pack/compile+lint, 16/16 tests); concept agreed at v0.2. Working name; earlier alias "HOUSE RULES" / "production bible".
+Status: **v0.1 built** (2026-12-27; core CLI/store/house pack/compile+lint, 16/16 tests); concept agreed at v0.2.
+Core is headless; the studio web views are an optional enhancement (§0, §7b). Working name; earlier alias "HOUSE RULES" / "production bible".
 Owns: how we do things on this project — project soul, world canon, department rules, references with
 metadata, the instructions agents/workers execute to the generative models, and the intake → breakdown path.
 Does NOT own: file structure/hygiene (ARK) or the production plan/progress (QM). Assets and deliverables live
 in ARK; the book links/references them (e.g. by ARK productRef pins).
+
+## 0. Core vs enhancements (optional)
+
+**Core (headless, portable):** the truthbook store in the project tree (`truthbook/`: soul.md, canon.yml,
+rules.yml, refs.yml, intake/*.md, proposals/, breakdowns/, `_house/` pin, event log) + `tb.py` CLI + the
+house pack (rules, model profiles, recipes, flow) + `compile`/`lint`. Any agent with the Studio skill can
+run the whole book from the CLI/JSON/YAML; no web page, chat widget, form service or lucasai.fyi account is
+required.
+
+**Enhancements (optional, replaceable):** studio.lucasai.fyi views/tabs (book view/edit, proposal queue,
+intake rendered as a form, ARK stats), Google/other form front-ends that write the same markdown, inline
+chat widgets, deploy plumbing (Cloudflare tunnel/host gate), dashboard/auth choices. They are specified
+here (and in ADR 0005 / issue #7) as one reference input/output layer — teams can choose their own (CLI,
+editor, notebook, another app) as long as the files in `truthbook/` stay the source of truth and only an
+explicit approval writes canon/soul/rules/breakdowns.
 
 ## 1. Purpose
 
@@ -141,8 +157,10 @@ construction: same book, same rules, every shot.
   edges (shot visual needs the scene assets' sheet+design); `tb approve` of a breakdown auto-expands an
   existing QM board; new gate kind `truthbook-approved` (`what`: soul | canon | breakdown).
 - **Tests:** `truthbook/tests/test_tb.py` — 16/16; `quartermaster/tests/test_qm.py` — 18/18.
-- **Not built yet:** studio.lucasai.fyi views/forms (issue #7), per-asset sheet facts in truthbook,
-  ARK placeholder creation from a batch (crew does it by hand now), prompt provenance stored on run receipts.
+- **Optional enhancement, not built:** studio.lucasai.fyi views/forms/tabs (issue #7), intake rendered as a
+  web form, inline chat widgets; per-asset sheet facts in truthbook; ARK placeholder creation from a batch
+  (crew does it by hand now); prompt provenance stored on run receipts. None of these are required to use
+  the core.
 
 ## 8. Maintenance (ADR 0003)
 

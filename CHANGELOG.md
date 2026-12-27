@@ -1,5 +1,11 @@
 # Changelog — Production Studio
 
+## 2026-12-27 — Docs: core vs optional enhancements
+- QM SPEC §0 and TRUTHBOOK SPEC §0 split the headless core (CLI + stores + house pack + gates) from optional
+  enhancements (inline chat board, draft→Save, open in chat, studio.lucasai.fyi tabs/forms, deploy plumbing).
+- QM SPEC refreshed to current behaviour (optional notes, no banner, condensed phases, open in chat, read-only
+  done rows), gates list adds truthbook-approved, §4c documents expand --batch.
+
 ## 2026-12-27 — TRUTHBOOK v0.1 built; QM v0.1.10 (expand + gate)
 - `truthbook/tb.py` + house pack (rules, model profiles, recipes, flow) + 16 tests; SPEC §7b build notes.
 - QM `expand --batch` and `truthbook-approved` gate; approving a breakdown batch auto-expands QM.
