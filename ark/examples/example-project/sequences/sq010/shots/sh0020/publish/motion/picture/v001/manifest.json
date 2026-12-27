@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.0",
+  "project_id": "example-project",
+  "scope": "shot",
+  "sequence_id": "sq010",
+  "shot_id": "sh0020",
+  "step": "motion",
+  "product": "picture",
+  "version": "v001",
+  "created": "2026-12-27T03:22:00Z",
+  "created_by": "hermes",
+  "payloads": [
+    {
+      "path": "sq010_sh0020_motion_picture_v001.mp4",
+      "role": "primary",
+      "sha256": "138d392401ebee90cb5dcaff0528048e017a4dc91f7c70d645404519b284f1a6",
+      "bytes": 39327,
+      "mime": "video/mp4",
+      "media": {
+        "kind": "video",
+        "width": 720,
+        "height": 1280,
+        "frames": 168,
+        "fps": "24/1",
+        "duration_sec": 7.0
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": {
+        "scope": "shot",
+        "sequence_id": "sq010",
+        "shot_id": "sh0020",
+        "step": "visual",
+        "product": "first-frame",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5"
+    },
+    {
+      "ref": {
+        "scope": "asset",
+        "asset_id": "chr-ava",
+        "step": "voice",
+        "product": "dialogue-ava",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4"
+    }
+  ],
+  "provenance": {
+    "script_revision": "v001",
+    "run_id": "r-d4e5f6a7",
+    "recipe": {
+      "id": "fixture-clip",
+      "version": "1"
+    },
+    "prompt": "fixture: 7.0 s 720x1280 24 fps H.264 clip = pinned first-frame still looped at 24 fps + pinned voice tone padded to 7 s with apad (no model render)",
+    "params": {
+      "width": 720,
+      "height": 1280,
+      "fps": 24,
+      "duration_s": 7.0,
+      "video": "loop first_frame png",
+      "audio": "voice wav + apad to 7.0 s"
+    },
+    "provider": "local-ffmpeg",
+    "model": "libx264-aac-fixture",
+    "mode": "fixture",
+    "timing": {
+      "frame_rate": "24/1",
+      "frames": 168,
+      "duration_sec": 7.0,
+      "audio_offset_sec": 0.0,
+      "sample_rate": 48000,
+      "rounding": "ffmpeg -t 7.0 -r 24 \u2192 frames = round(7.0*24); audio padded to clip length"
+    },
+    "inputs": [
+      {
+        "role": "first_frame",
+        "ref": {
+          "scope": "shot",
+          "sequence_id": "sq010",
+          "shot_id": "sh0020",
+          "step": "visual",
+          "product": "first-frame",
+          "version": "v001"
+        },
+        "payload_role": "primary",
+        "slot_index": -1,
+        "sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5"
+      },
+      {
+        "role": "dialogue_audio",
+        "ref": {
+          "scope": "asset",
+          "asset_id": "chr-ava",
+          "step": "voice",
+          "product": "dialogue-ava",
+          "version": "v001"
+        },
+        "payload_role": "primary",
+        "slot_index": -1,
+        "sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4"
+      }
+    ],
+    "draft_pair": {
+      "still_sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5",
+      "audio_sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4",
+      "model": "libx264-aac-fixture",
+      "family": "fixture"
+    }
+  },
+  "approval": {
+    "status": "approved",
+    "registry": "registries/verdicts.json",
+    "primary_sha256": "138d392401ebee90cb5dcaff0528048e017a4dc91f7c70d645404519b284f1a6",
+    "by": "director",
+    "at": "2026-12-27T03:22:00Z"
+  }
+}

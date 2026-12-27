@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.lucasai.fyi/production-method/v1/run-receipt.schema.json",
+  "title": "work/<step>/<run_id>/run.json — Studio Production Method v1",
+  "$defs": {
+    "step": {"enum": ["design", "voice", "visual", "motion", "sound", "edit"]},
+    "version": {"type": "string", "pattern": "^v(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "productRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["scope", "asset_id", "step", "product", "version"],
+          "properties": {
+            "scope": {"const": "asset"},
+            "asset_id": {"type": "string", "pattern": "^(chr|prp|loc|fx)-[a-z0-9-]+$"},
+            "step": {"$ref": "#/$defs/step"},
+            "product": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+            "version": {"$ref": "#/$defs/version"}
+          },
+          "not": {"anyOf": [{"required": ["sequence_id"]}, {"required": ["shot_id"]}]},
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "required": ["scope", "sequence_id", "shot_id", "step", "product", "version"],
+          "properties": {
+            "scope": {"const": "shot"},
+            "sequence_id": {"type": "string", "pattern": "^sq[0-9]{3}$"},
+            "shot_id": {"type": "string", "pattern": "^sh[0-9]{4}$"},
+            "step": {"$ref": "#/$defs/step"},
+            "product": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+            "version": {"$ref": "#/$defs/version"}
+          },
+          "not": {"required": ["asset_id"]},
+          "additionalProperties": true
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "required": ["schema_version", "run_id", "created", "scope", "step", "status", "provider", "model", "mode", "recipe", "prompt", "params", "inputs", "outputs"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "pattern": "^r-[0-9a-f]{8}$"},
+    "created": {"type": "string", "format": "date-time"},
+    "scope": {"enum": ["asset", "shot"]},
+    "asset_id": {"type": "string", "pattern": "^(chr|prp|loc|fx)-[a-z0-9-]+$"},
+    "sequence_id": {"type": "string", "pattern": "^sq[0-9]{3}$"},
+    "shot_id": {"type": "string", "pattern": "^sh[0-9]{4}$"},
+    "step": {"$ref": "#/$defs/step"},
+    "product": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+    "status": {"enum": ["completed", "failed", "partial"]},
+    "provider": {"type": "string"},
+    "model": {"type": "string"},
+    "mode": {"type": "string"},
+    "recipe": {"type": "object", "required": ["id", "version"], "properties": {"id": {"type": "string"}, "version": {"type": "string"}}, "additionalProperties": true},
+    "prompt": {"type": "string", "description": "Exact prompt submitted to the generative layer."},
+    "params": {"type": "object", "description": "Exact submitted parameters."},
+    "seed": {"type": ["integer", "string", "null"]},
+    "timing": {
+      "type": "object",
+      "description": "Timing conversions actually applied (source frame rate/sample rate → provider units, offsets).",
+      "properties": {
+        "frame_rate": {"type": "string"},
+        "frames": {"type": "integer"},
+        "duration_sec": {"type": "number"},
+        "audio_offset_sec": {"type": "number"},
+        "sample_rate": {"type": "integer"},
+        "rounding": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role", "sha256", "slot_index"],
+        "properties": {
+          "role": {"type": "string", "minLength": 1},
+          "ref": {"$ref": "#/$defs/productRef"},
+          "payload_role": {"enum": ["primary", "preview", "thumb", "aux"], "default": "primary"},
+          "slot_index": {"type": "integer", "maximum": -1, "description": "Per-modality ordered slot index sent to the model; negative (-1 = first slot of that modality)."},
+          "path": {"type": "string"},
+          "sha256": {"$ref": "#/$defs/sha256"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256", "bytes", "kind"],
+        "properties": {
+          "path": {"type": "string", "description": "Path relative to the run directory."},
+          "sha256": {"$ref": "#/$defs/sha256"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "kind": {"enum": ["image", "video", "audio", "text", "data", "frameset"]}
+        },
+        "additionalProperties": true
+      }
+    },
+    "workflow_id": {"type": "string"},
+    "job_id": {"type": "string"},
+    "cost_reported": {"type": "number"},
+    "notes": {"type": "string"}
+  },
+  "additionalProperties": true
+}

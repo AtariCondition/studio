@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0",
+  "package_id": "pilot",
+  "version": "v001",
+  "project_id": "example-project",
+  "frozen_at": "2026-12-27T03:40:00Z",
+  "contract_ref": "EXAMPLE-001",
+  "contents": [
+    {
+      "path": "example-project_pilot_master_v001.mp4",
+      "role": "master",
+      "sha256": "063a5629be8268c312b5f27b0a36b90eb412d8d96a562bf24a5a0ba9b791a3a6",
+      "bytes": 36203,
+      "mime": "video/mp4",
+      "description": "delivered cut: byte-identical copy of sq010/sh0020 edit/master v001",
+      "source": [
+        {
+          "ref": {
+            "scope": "shot",
+            "sequence_id": "sq010",
+            "shot_id": "sh0020",
+            "step": "edit",
+            "product": "master",
+            "version": "v001"
+          },
+          "payload_role": "primary",
+          "sha256": "063a5629be8268c312b5f27b0a36b90eb412d8d96a562bf24a5a0ba9b791a3a6",
+          "operation": "copy"
+        }
+      ]
+    },
+    {
+      "path": "README.md",
+      "role": "readme",
+      "sha256": "c474e7dddba2ba1b6b8a6ac0519db5c60d70ce85e833fe2cda65e0de12bf40e9",
+      "bytes": 927,
+      "mime": "text/markdown"
+    }
+  ],
+  "source_refs": [
+    {
+      "ref": {
+        "scope": "shot",
+        "sequence_id": "sq010",
+        "shot_id": "sh0020",
+        "step": "edit",
+        "product": "master",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "063a5629be8268c312b5f27b0a36b90eb412d8d96a562bf24a5a0ba9b791a3a6"
+    },
+    {
+      "ref": {
+        "scope": "shot",
+        "sequence_id": "sq010",
+        "shot_id": "sh0020",
+        "step": "motion",
+        "product": "picture",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "138d392401ebee90cb5dcaff0528048e017a4dc91f7c70d645404519b284f1a6"
+    }
+  ],
+  "excludes": [
+    "internal prompts (kept in manifests, not delivered)",
+    "rejected media",
+    "operator paths"
+  ]
+}

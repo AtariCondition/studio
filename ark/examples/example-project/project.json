@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "project_id": "example-project",
+  "title": "Example Project \u2014 worked example for Studio Production Method v1",
+  "format": {
+    "frame_rate": "24/1",
+    "master_width": 1080,
+    "master_height": 1920,
+    "audio_sample_rate": 48000,
+    "aspect": "9:16 portrait",
+    "color_space": "sRGB"
+  },
+  "products": {
+    "design": [
+      "look-90s-skater"
+    ],
+    "voice": [
+      "dialogue-ava"
+    ],
+    "visual": [
+      "first-frame"
+    ],
+    "motion": [
+      "picture"
+    ],
+    "sound": [
+      "dialogue-padded"
+    ],
+    "edit": [
+      "master"
+    ]
+  },
+  "model_families": {
+    "fixture": [
+      "libx264-aac-fixture",
+      "fixture-tone"
+    ],
+    "minimax-h3": [
+      "minimax-h3-fasth3-ia2v-turbo"
+    ]
+  },
+  "script_revision": "v001",
+  "entries": {
+    "breakdown": "breakdown.json",
+    "editorial": "editorial/timeline.otio"
+  },
+  "created": "2026-12-27T03:00:00Z",
+  "updated": "2026-12-27T03:00:00Z"
+}

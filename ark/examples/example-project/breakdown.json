@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "project_id": "example-project",
+  "script_revision": "v001",
+  "scenes": [
+    {
+      "scene_id": "sc010",
+      "title": "S02 \u2014 On the hood",
+      "order": 1,
+      "synopsis": "Ava sits on the hood of her coupe at sunset, takes a drag, slaps the hood and delivers her line.",
+      "cues": [
+        {
+          "cue_id": "cu001",
+          "speaker": "chr-ava",
+          "text": "Be careful of some fast speed.",
+          "beat_id": "bt011",
+          "script_ref": "S02.L5"
+        }
+      ],
+      "requirements": {
+        "cast": [
+          "chr-ava"
+        ],
+        "props": [],
+        "locations": [],
+        "departments": [
+          {
+            "step": "visual",
+            "note": "first-frame still"
+          },
+          {
+            "step": "motion",
+            "note": "lip-sync clip 7 s"
+          },
+          {
+            "step": "sound",
+            "note": "padded dialogue bed"
+          }
+        ]
+      },
+      "beats": [
+        {
+          "beat_id": "bt010",
+          "note": "drag + exhale"
+        },
+        {
+          "beat_id": "bt011",
+          "note": "the line"
+        },
+        {
+          "beat_id": "bt012",
+          "note": "wink"
+        }
+      ],
+      "shots": [
+        {
+          "sequence_id": "sq010",
+          "shot_id": "sh0020"
+        }
+      ]
+    }
+  ]
+}

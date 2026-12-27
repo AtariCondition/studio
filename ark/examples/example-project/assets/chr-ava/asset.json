@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "chr-ava",
+  "type": "chr",
+  "display_name": "Ava",
+  "description": "Blonde lead; the 90s-skater redesign is the current approved look.",
+  "sheet": "asset.md",
+  "labels": [
+    "lead",
+    "skater"
+  ],
+  "rights": {
+    "status": "owned"
+  },
+  "created": "2026-12-27T03:00:00Z"
+}

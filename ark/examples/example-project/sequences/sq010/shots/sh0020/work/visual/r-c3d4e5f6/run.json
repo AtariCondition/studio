@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "run_id": "r-c3d4e5f6",
+  "created": "2026-12-27T03:10:00Z",
+  "scope": "shot",
+  "sequence_id": "sq010",
+  "shot_id": "sh0020",
+  "step": "visual",
+  "product": "first-frame",
+  "status": "completed",
+  "provider": "local-ffmpeg",
+  "model": "libx264-aac-fixture",
+  "mode": "fixture",
+  "recipe": {
+    "id": "fixture-still",
+    "version": "1"
+  },
+  "prompt": "fixture: 720x1280 first-frame still scaled+hue-shifted from the pinned look still (no model)",
+  "params": {
+    "width": 720,
+    "height": 1280,
+    "hue": 18,
+    "sat": 1.08,
+    "consumes": "look v001 png"
+  },
+  "timing": {
+    "frame_rate": "24/1",
+    "frames": 1,
+    "rounding": "n/a (still)"
+  },
+  "inputs": [
+    {
+      "role": "look",
+      "ref": {
+        "scope": "asset",
+        "asset_id": "chr-ava",
+        "step": "design",
+        "product": "look-90s-skater",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "slot_index": -1,
+      "sha256": "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "sq010_sh0020_visual_first-frame_r-c3d4e5f6.png",
+      "sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5",
+      "bytes": 5564,
+      "kind": "image"
+    }
+  ],
+  "cost_reported": 0.0,
+  "notes": "ffmpeg-derived from chr-ava/design/look-90s-skater v001"
+}

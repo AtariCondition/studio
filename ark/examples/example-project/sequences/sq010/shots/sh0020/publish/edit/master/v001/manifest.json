@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "project_id": "example-project",
+  "scope": "shot",
+  "sequence_id": "sq010",
+  "shot_id": "sh0020",
+  "step": "edit",
+  "product": "master",
+  "version": "v001",
+  "created": "2026-12-27T03:30:00Z",
+  "created_by": "hermes",
+  "payloads": [
+    {
+      "path": "sq010_sh0020_edit_master_v001.mp4",
+      "role": "primary",
+      "sha256": "063a5629be8268c312b5f27b0a36b90eb412d8d96a562bf24a5a0ba9b791a3a6",
+      "bytes": 36203,
+      "mime": "video/mp4",
+      "media": {
+        "kind": "video",
+        "width": 1080,
+        "height": 1920,
+        "frames": 144,
+        "fps": "24/1",
+        "duration_sec": 6.0
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": {
+        "scope": "shot",
+        "sequence_id": "sq010",
+        "shot_id": "sh0020",
+        "step": "motion",
+        "product": "picture",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "138d392401ebee90cb5dcaff0528048e017a4dc91f7c70d645404519b284f1a6"
+    }
+  ],
+  "provenance": {
+    "script_revision": "v001",
+    "run_id": "r-e5f6a7b8",
+    "recipe": {
+      "id": "fixture-conform",
+      "version": "1"
+    },
+    "prompt": "fixture conform: trim 0.5 s head + scale 720x1280\u21921080x1920 square pixels (ffmpeg)",
+    "params": {
+      "ss": 0.5,
+      "seconds": 6.0,
+      "width": 1080,
+      "height": 1920,
+      "scale_from": "720x1280",
+      "filter": "scale=1080:1920:flags=lanczos,setsar=1",
+      "codec_v": "libx264",
+      "codec_a": "aac"
+    },
+    "provider": "local-ffmpeg",
+    "model": "libx264-aac-fixture",
+    "mode": "fixture",
+    "timing": {
+      "frame_rate": "24/1",
+      "frames": 144,
+      "duration_sec": 6.0,
+      "audio_offset_sec": 0.0,
+      "sample_rate": 48000,
+      "rounding": "-ss 0.5 -t 6.0 at 24 fps \u2192 round(6.0*24) frames"
+    },
+    "inputs": [
+      {
+        "role": "clip",
+        "ref": {
+          "scope": "shot",
+          "sequence_id": "sq010",
+          "shot_id": "sh0020",
+          "step": "motion",
+          "product": "picture",
+          "version": "v001"
+        },
+        "payload_role": "primary",
+        "slot_index": -1,
+        "sha256": "138d392401ebee90cb5dcaff0528048e017a4dc91f7c70d645404519b284f1a6"
+      }
+    ]
+  },
+  "approval": {
+    "status": "approved",
+    "registry": "registries/verdicts.json",
+    "primary_sha256": "063a5629be8268c312b5f27b0a36b90eb412d8d96a562bf24a5a0ba9b791a3a6",
+    "by": "director",
+    "at": "2026-12-27T03:30:00Z"
+  }
+}

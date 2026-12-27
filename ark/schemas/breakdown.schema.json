@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.lucasai.fyi/production-method/v1/breakdown.schema.json",
+  "title": "breakdown.json — Studio Production Method v1 (script breakdown = master guide)",
+  "type": "object",
+  "required": ["schema_version", "project_id", "script_revision", "scenes"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "project_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{2,31}$"},
+    "script_revision": {"type": "string", "pattern": "^v(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$"},
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["scene_id", "title", "order", "cues", "requirements", "shots"],
+        "properties": {
+          "scene_id": {"type": "string", "pattern": "^sc[0-9]{3}$"},
+          "title": {"type": "string", "minLength": 1},
+          "order": {"type": "integer", "minimum": 0},
+          "synopsis": {"type": "string"},
+          "retired": {"type": "boolean", "description": "True when the scene is retired; the record and its id stay in place."},
+          "cues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["cue_id", "speaker"],
+              "properties": {
+                "cue_id": {"type": "string", "pattern": "^cu[0-9]{3}$"},
+                "speaker": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^chr-[a-z0-9-]+$"}]},
+                "text": {"type": "string"},
+                "beat_id": {"type": ["string", "null"], "pattern": "^bt[0-9]{3}$", "description": "Optional story-beat annotation; must exist in this scene's beats[]."},
+                "script_ref": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          },
+          "requirements": {
+            "type": "object",
+            "required": ["cast", "props", "locations"],
+            "properties": {
+              "cast": {"type": "array", "items": {"type": "string", "pattern": "^chr-[a-z0-9-]+$"}, "uniqueItems": true},
+              "props": {"type": "array", "items": {"type": "string", "pattern": "^prp-[a-z0-9-]+$"}, "uniqueItems": true},
+              "locations": {"type": "array", "items": {"type": "string", "pattern": "^loc-[a-z0-9-]+$"}, "uniqueItems": true},
+              "fx": {"type": "array", "items": {"type": "string", "pattern": "^fx-[a-z0-9-]+$"}, "uniqueItems": true},
+              "departments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["step", "note"],
+                  "properties": {
+                    "step": {"enum": ["design", "voice", "visual", "motion", "sound", "edit"]},
+                    "note": {"type": "string"}
+                  },
+                  "additionalProperties": true
+                }
+              }
+            },
+            "additionalProperties": true
+          },
+          "beats": {
+            "type": "array",
+            "description": "Optional scene-scoped story-beat annotations (btDDD). Must be unique within the scene.",
+            "items": {
+              "type": "object",
+              "required": ["beat_id", "note"],
+              "properties": {
+                "beat_id": {"type": "string", "pattern": "^bt[0-9]{3}$"},
+                "note": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          },
+          "shots": {
+            "type": "array",
+            "description": "Scoped shot references that realise this scene (unordered membership; editorial order is the timeline).",
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "required": ["sequence_id", "shot_id"],
+              "properties": {
+                "sequence_id": {"type": "string", "pattern": "^sq[0-9]{3}$"},
+                "shot_id": {"type": "string", "pattern": "^sh[0-9]{4}$"}
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

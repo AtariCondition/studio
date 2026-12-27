@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "entries": {
+    "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5:7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4": {
+      "still_sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5",
+      "audio_sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4",
+      "model": "libx264-aac-fixture",
+      "family": "fixture",
+      "quality": "draft",
+      "ref": {
+        "ref": {
+          "scope": "shot",
+          "sequence_id": "sq010",
+          "shot_id": "sh0020",
+          "step": "motion",
+          "product": "picture",
+          "version": "v001"
+        },
+        "payload_role": "primary",
+        "sha256": "138d392401ebee90cb5dcaff0528048e017a4dc91f7c70d645404519b284f1a6"
+      },
+      "recorded_at": "2026-12-27T03:21:00Z"
+    }
+  }
+}

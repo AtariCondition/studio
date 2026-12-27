@@ -1,0 +1,69 @@
+{
+  "OTIO_SCHEMA": "Timeline.1",
+  "name": "example-project cut v001",
+  "metadata": {
+    "spms": {
+      "project_id": "example-project"
+    }
+  },
+  "tracks": {
+    "OTIO_SCHEMA": "Stack.1",
+    "children": [
+      {
+        "OTIO_SCHEMA": "Track.1",
+        "kind": "Video",
+        "name": "V1",
+        "children": [
+          {
+            "OTIO_SCHEMA": "Clip.1",
+            "name": "sq010_sh0020_edit_master_v001",
+            "metadata": {
+              "spms": {
+                "ref": {
+                  "scope": "shot",
+                  "sequence_id": "sq010",
+                  "shot_id": "sh0020",
+                  "step": "edit",
+                  "product": "master",
+                  "version": "v001"
+                },
+                "payload_role": "primary",
+                "sha256": "063a5629be8268c312b5f27b0a36b90eb412d8d96a562bf24a5a0ba9b791a3a6"
+              }
+            },
+            "media_reference": {
+              "OTIO_SCHEMA": "ExternalReference.1",
+              "target_url": "sequences/sq010/shots/sh0020/publish/edit/master/v001/sq010_sh0020_edit_master_v001.mp4",
+              "available_range": {
+                "OTIO_SCHEMA": "TimeRange.1",
+                "start_time": {
+                  "OTIO_SCHEMA": "RationalTime.1",
+                  "rate": 24,
+                  "value": 0
+                },
+                "duration": {
+                  "OTIO_SCHEMA": "RationalTime.1",
+                  "rate": 24,
+                  "value": 144
+                }
+              }
+            },
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 24,
+                "value": 0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 24,
+                "value": 144
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

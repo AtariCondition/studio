@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "shot_id": "sh0020",
+  "sequence_id": "sq010",
+  "title": "Ava on the coupe hood \u2014 drag, exhale, hood slap, line, wink",
+  "scene_refs": [
+    "sc010"
+  ],
+  "beats": [
+    {
+      "scene_id": "sc010",
+      "beat_id": "bt011"
+    }
+  ],
+  "editorial_order": 10,
+  "brief": "Evening product-commercial look: skater girl on the hood of a dark grey 1997 coupe; low camera, horizon mid-frame, slow push-in; drag on cigarette, exhale, palm slap on the hood, the line, a wink before the cut. (Fixture content: synthetic ffmpeg-derived media.)",
+  "planned_length_frames": 168,
+  "inputs": [
+    {
+      "role": "first_frame",
+      "ref": {
+        "scope": "shot",
+        "sequence_id": "sq010",
+        "shot_id": "sh0020",
+        "step": "visual",
+        "product": "first-frame",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5"
+    },
+    {
+      "role": "look",
+      "ref": {
+        "scope": "asset",
+        "asset_id": "chr-ava",
+        "step": "design",
+        "product": "look-90s-skater",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4"
+    },
+    {
+      "role": "dialogue_audio",
+      "ref": {
+        "scope": "asset",
+        "asset_id": "chr-ava",
+        "step": "voice",
+        "product": "dialogue-ava",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4"
+    }
+  ],
+  "tasks": [
+    {
+      "step": "visual",
+      "status": "approved"
+    },
+    {
+      "step": "motion",
+      "status": "approved"
+    },
+    {
+      "step": "edit",
+      "status": "approved"
+    }
+  ],
+  "acceptance_checks": [
+    "lip sync stops with the line",
+    "hood slap lands on the hood (not a clap)",
+    "wink on the last beat",
+    "no post-line mouth movement"
+  ],
+  "created": "2026-12-27T03:10:00Z"
+}

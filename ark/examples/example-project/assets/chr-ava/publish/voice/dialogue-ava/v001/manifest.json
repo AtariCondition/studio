@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "project_id": "example-project",
+  "scope": "asset",
+  "asset_id": "chr-ava",
+  "step": "voice",
+  "product": "dialogue-ava",
+  "version": "v001",
+  "created": "2026-12-27T03:05:00Z",
+  "created_by": "hermes",
+  "payloads": [
+    {
+      "path": "chr-ava_voice_dialogue-ava_v001.wav",
+      "role": "primary",
+      "sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4",
+      "bytes": 192078,
+      "mime": "audio/wav",
+      "media": {
+        "kind": "audio",
+        "sample_rate": 48000,
+        "channels": 1,
+        "duration_sec": 2.0
+      }
+    }
+  ],
+  "dependencies": [],
+  "provenance": {
+    "script_revision": "v001",
+    "run_id": "r-b2c3d4e5",
+    "recipe": {
+      "id": "fixture-tone",
+      "version": "1"
+    },
+    "prompt": "fixture: synthetic 440 Hz tone, 2.0 s, 48 kHz mono (stands in for the TTS line; no TTS was run)",
+    "params": {
+      "frequency_hz": 440,
+      "duration_s": 2.0,
+      "sample_rate": 48000
+    },
+    "provider": "local-ffmpeg",
+    "model": "fixture-tone",
+    "mode": "fixture",
+    "timing": {
+      "sample_rate": 48000,
+      "duration_sec": 2.0,
+      "rounding": "sample-exact (ffmpeg sine 2.0 s)"
+    },
+    "inputs": []
+  },
+  "approval": {
+    "status": "approved",
+    "registry": "registries/verdicts.json",
+    "primary_sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4",
+    "by": "director",
+    "at": "2026-12-27T03:05:00Z"
+  }
+}

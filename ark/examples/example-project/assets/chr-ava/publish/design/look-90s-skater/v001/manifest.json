@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "project_id": "example-project",
+  "scope": "asset",
+  "asset_id": "chr-ava",
+  "step": "design",
+  "product": "look-90s-skater",
+  "version": "v001",
+  "created": "2026-12-27T03:05:00Z",
+  "created_by": "hermes",
+  "payloads": [
+    {
+      "path": "chr-ava_design_look-90s-skater_v001.png",
+      "role": "primary",
+      "sha256": "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4",
+      "bytes": 10389,
+      "mime": "image/png",
+      "media": {
+        "kind": "image",
+        "width": 1080,
+        "height": 1920
+      }
+    }
+  ],
+  "dependencies": [],
+  "provenance": {
+    "script_revision": "v001",
+    "run_id": "r-a1b2c3d4",
+    "recipe": {
+      "id": "fixture-still",
+      "version": "1"
+    },
+    "prompt": "fixture: solid-colour 1080x1920 look still (ffmpeg lavfi colour source, no model)",
+    "params": {
+      "width": 1080,
+      "height": 1920,
+      "color": "0xC9A07A"
+    },
+    "provider": "local-ffmpeg",
+    "model": "libx264-aac-fixture",
+    "mode": "fixture",
+    "timing": {
+      "frame_rate": "24/1",
+      "frames": 1,
+      "rounding": "n/a (still)"
+    },
+    "inputs": []
+  },
+  "approval": {
+    "status": "approved",
+    "registry": "registries/verdicts.json",
+    "primary_sha256": "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4",
+    "by": "director",
+    "at": "2026-12-27T03:05:00Z"
+  }
+}

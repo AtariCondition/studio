@@ -1,0 +1,82 @@
+# QUARTERMASTER (QM) — specification
+
+Status: **draft v0.1** (not built). Working name; earlier alias "FLOW".
+Owns: the production plan view — phases, steps, unlocks, progress, stalls, handoff readiness.
+Does NOT own: file rules (ARK) or project truth/rules (TRUTHBOOK).
+
+## 1. Purpose
+
+QM is the front-of-house sheet a producer/director reads: "on the QM board". It shows the production's
+checklist of steps by phase, what is unlocked and actionable now, what is locked and why, how far the
+production has got, and when it is ready for a human editor. Most of its state is derived by watching ARK
+(published products, verdicts, validation) and TRUTHBOOK (manifest/rule approvals). It owns only the plan
+choices (steps for this production, edits, cancels, attestations, notes).
+
+## 2. Views
+
+One board, three tabs:
+
+1. **Checklist** (default; the only interactive tab)
+   - Header: production name, overall progress bar, phase chips in waterfall order, a friendly status line
+     ("2/5 assets locked and loaded — you're on a roll"); a small celebratory banner when a phase completes.
+   - Phases as sections in waterfall order. Within a phase: **actionable steps on top** (bright), **locked
+     steps greyed underneath** with a lock reason ("needs: chr-ava design approved", "pre-production not
+     finished in the book"). Done steps collapse to a ✓ count per phase.
+   - Row: checkbox, step title, who it waits on (you / an agent), small gate hint.
+   - Row actions: **edit** (title, notes, needs), **cancel** (with reason), **mark done** (attest steps tick
+     normally; file-gated steps require an override note, recorded as the user's call).
+   - Pre-production lock: until pre-production is complete — including character manifests and worldbuilding
+     which live in TRUTHBOOK (status shown only) — everything downstream is greyed.
+2. **Needs you** — queue of steps waiting on a human decision (attest gates, override requests, stalls
+   needing a call). Info + one-click approve.
+3. **Stalls** — informative: blocked steps, stale in-progress, failed gates, reason + what unblocks it.
+
+## 3. Who does what
+
+- **User (director/producer):** approve/tick attest steps, mark-done overrides with note, cancel/edit/add/
+  remove steps, read banners. Never touches ARK files from here.
+- **Agents:** claim ready steps, do the work, publish via ARK, keep status honest. Gates flip a step done
+  only when the underlying check is true. Agents raise stalls, put approval requests in "Needs you", never
+  cancel user steps or overwrite user marks.
+
+## 4. Gate kinds (v0.1)
+
+`attest` (human decision) · `file-exists` · `ark-validated` (ARK validate clean for target) ·
+`ark-published` (ARK product published, payload sha matches) · `ark-approved` (published + approved verdict
+in ARK verdicts) · `deliverable-verified` (ARK delivery package passes verification). Gates read ARK rules
+(ADR 0002); QM stores only the gate reference, never file-hygiene logic.
+
+## 5. Production task template v0.1
+
+Anchored on standard production scheduling (WBS, stage gates, per-shot/asset rows, milestone/turnover
+deliverables) and ARK steps (`design|voice|visual|motion|sound|edit`) + scoping (asset/shot).
+
+| Stage | Task | Produces (ARK target) | Gate |
+|---|---|---|---|
+| Development | Project brief & format | project.json + project.md | ark-validated + attest |
+| | Script revision locked | writing/script/vNNN/script.md | attest |
+| | Breakdown (scenes/beats/shots) | breakdown.json | ark-validated |
+| | Asset + cue roster | TRUTHBOOK entries/registry | attest |
+| | Production plan & budget | this QM board | attest |
+| Assets (per asset/entity) | Description sheet | TRUTHBOOK sheet | attest |
+| | Design/reference stills (per look) | asset `design` publish | ark-approved |
+| | Voice takes | asset `voice` publish | ark-approved |
+| Shots (per shot) | Shot brief + beat sheet | shot.json + brief.md | ark-validated |
+| | Storyboard/keyframes | shot `visual` publish | ark-approved |
+| | Shot audio slate (dialogue+foley, padded) | shot `sound` slate product | ark-approved |
+| | Motion draft (cheap pass) | work candidate | QA pass/attest |
+| | Motion final (baked sound) | shot `motion` publish `picture` | ark-approved |
+| | Shot QA (picture+sync+beats) | — | attest |
+| Finishing | Stems extraction (per shot) | shot `sound` publish `stems` | ark-approved |
+| | Score cue sheet (per scene) | TRUTHBOOK cue list | attest |
+| | Score render (per cue) | sequence-level target (ARK v1.1 pending) | ark-approved |
+| | Handoff package | deliverables (finals by scene + stems + score + shot list) | deliverable-verified |
+| Close | Archive + scratch prune check | — | ark-validated |
+
+Template is versioned; boards record the template version they were built from.
+"Done" for the flow = handoff package complete → a human editor can cut.
+
+## 6. Maintenance (ADR 0003)
+
+Versioned state + migrations; atomic writes under flock; rebuild derived state from ARK/TRUTHBOOK; `doctor`
+verb; append-only event log; tests on fixture boards. No project folders created without Jay's go.

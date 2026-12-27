@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "entries": {
+    "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4": {
+      "verdict": "approved",
+      "path": "assets/chr-ava/publish/design/look-90s-skater/v001/chr-ava_design_look-90s-skater_v001.png",
+      "name": "chr-ava_design_look-90s-skater_v001.png",
+      "note": "look approved (synthetic solid-colour fixture still)",
+      "by": "director",
+      "at": "2026-12-27T03:00:00Z",
+      "keeper": "assets/chr-ava/publish/design/look-90s-skater/v001/chr-ava_design_look-90s-skater_v001.png"
+    },
+    "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4": {
+      "verdict": "approved",
+      "path": "assets/chr-ava/publish/voice/dialogue-ava/v001/chr-ava_voice_dialogue-ava_v001.wav",
+      "name": "chr-ava_voice_dialogue-ava_v001.wav",
+      "note": "voice take approved (synthetic 440 Hz tone \u2014 not TTS)",
+      "by": "director",
+      "at": "2026-12-27T03:00:00Z",
+      "keeper": "assets/chr-ava/publish/voice/dialogue-ava/v001/chr-ava_voice_dialogue-ava_v001.wav"
+    },
+    "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5": {
+      "verdict": "approved",
+      "path": "sequences/sq010/shots/sh0020/publish/visual/first-frame/v001/sq010_sh0020_visual_first-frame_v001.png",
+      "name": "sq010_sh0020_visual_first-frame_v001.png",
+      "note": "first frame approved (derived by ffmpeg from the approved look still)",
+      "by": "director",
+      "at": "2026-12-27T03:00:00Z",
+      "keeper": "sequences/sq010/shots/sh0020/publish/visual/first-frame/v001/sq010_sh0020_visual_first-frame_v001.png"
+    },
+    "138d392401ebee90cb5dcaff0528048e017a4dc91f7c70d645404519b284f1a6": {
+      "verdict": "approved",
+      "path": "sequences/sq010/shots/sh0020/publish/motion/picture/v001/sq010_sh0020_motion_picture_v001.mp4",
+      "name": "sq010_sh0020_motion_picture_v001.mp4",
+      "note": "draft clip approved (ffmpeg fixture: still loop + padded tone)",
+      "by": "director",
+      "at": "2026-12-27T03:00:00Z",
+      "keeper": "sequences/sq010/shots/sh0020/publish/motion/picture/v001/sq010_sh0020_motion_picture_v001.mp4"
+    },
+    "063a5629be8268c312b5f27b0a36b90eb412d8d96a562bf24a5a0ba9b791a3a6": {
+      "verdict": "approved",
+      "path": "sequences/sq010/shots/sh0020/publish/edit/master/v001/sq010_sh0020_edit_master_v001.mp4",
+      "name": "sq010_sh0020_edit_master_v001.mp4",
+      "note": "cut master approved (conform of motion v001: trim 0.5 s, scale to 1080x1920)",
+      "by": "director",
+      "at": "2026-12-27T03:00:00Z",
+      "keeper": "sequences/sq010/shots/sh0020/publish/edit/master/v001/sq010_sh0020_edit_master_v001.mp4"
+    }
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "project_id": "example-project",
+  "scope": "shot",
+  "sequence_id": "sq010",
+  "shot_id": "sh0020",
+  "step": "visual",
+  "product": "first-frame",
+  "version": "v001",
+  "created": "2026-12-27T03:12:00Z",
+  "created_by": "hermes",
+  "payloads": [
+    {
+      "path": "sq010_sh0020_visual_first-frame_v001.png",
+      "role": "primary",
+      "sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5",
+      "bytes": 5564,
+      "mime": "image/png",
+      "media": {
+        "kind": "image",
+        "width": 720,
+        "height": 1280
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": {
+        "scope": "asset",
+        "asset_id": "chr-ava",
+        "step": "design",
+        "product": "look-90s-skater",
+        "version": "v001"
+      },
+      "payload_role": "primary",
+      "sha256": "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4"
+    }
+  ],
+  "provenance": {
+    "script_revision": "v001",
+    "run_id": "r-c3d4e5f6",
+    "recipe": {
+      "id": "fixture-still",
+      "version": "1"
+    },
+    "prompt": "fixture: 720x1280 first-frame still scaled+hue-shifted from the pinned look still (no model)",
+    "params": {
+      "width": 720,
+      "height": 1280,
+      "hue": 18,
+      "sat": 1.08,
+      "consumes": "look v001 png"
+    },
+    "provider": "local-ffmpeg",
+    "model": "libx264-aac-fixture",
+    "mode": "fixture",
+    "timing": {
+      "frame_rate": "24/1",
+      "frames": 1,
+      "rounding": "n/a (still)"
+    },
+    "inputs": [
+      {
+        "role": "look",
+        "ref": {
+          "scope": "asset",
+          "asset_id": "chr-ava",
+          "step": "design",
+          "product": "look-90s-skater",
+          "version": "v001"
+        },
+        "payload_role": "primary",
+        "slot_index": -1,
+        "sha256": "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4"
+      }
+    ]
+  },
+  "approval": {
+    "status": "approved",
+    "registry": "registries/verdicts.json",
+    "primary_sha256": "baf71736d3eb2c7600d3f9050c70768672534211b8384fb1c6de99d794ddb6c5",
+    "by": "director",
+    "at": "2026-12-27T03:12:00Z"
+  }
+}

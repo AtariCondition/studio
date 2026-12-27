@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "characters": {
+    "chr-ava": {
+      "display_name": "Ava",
+      "description": "Ava \u2014 90s skater look",
+      "stills": [
+        {
+          "ref": {
+            "scope": "asset",
+            "asset_id": "chr-ava",
+            "step": "design",
+            "product": "look-90s-skater",
+            "version": "v001"
+          },
+          "payload_role": "primary",
+          "sha256": "c76ab24856d05fcd8fa293b03daa87d407f74f9854019e69a216385bda7343a4"
+        }
+      ],
+      "voice": {
+        "provider": "local-ffmpeg",
+        "voice_id": "fixture-tone",
+        "note": "fixture uses a synthetic 440 Hz tone in place of TTS"
+      },
+      "audio": [
+        {
+          "ref": {
+            "scope": "asset",
+            "asset_id": "chr-ava",
+            "step": "voice",
+            "product": "dialogue-ava",
+            "version": "v001"
+          },
+          "payload_role": "primary",
+          "sha256": "7637819c1f3a0ffdd1795f462d633749f7e944521d6b0b20bfc78ae64e441ec4"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.lucasai.fyi/production-method/v1/project.schema.json",
+  "title": "project.json — Studio Production Method v1",
+  "type": "object",
+  "required": ["schema_version", "project_id", "title", "format", "script_revision", "entries"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "project_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{2,31}$"},
+    "title": {"type": "string", "minLength": 1},
+    "format": {
+      "type": "object",
+      "required": ["frame_rate", "master_width", "master_height", "audio_sample_rate"],
+      "properties": {
+        "frame_rate": {"type": "string", "pattern": "^[1-9][0-9]*(/[1-9][0-9]*)?$", "description": "Positive rational frame rate, e.g. '24/1'."},
+        "master_width": {"type": "integer", "minimum": 1},
+        "master_height": {"type": "integer", "minimum": 1},
+        "audio_sample_rate": {"type": "integer", "minimum": 8000},
+        "aspect": {"type": "string"},
+        "color_space": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "products": {
+      "type": "object",
+      "description": "Optional allowlist of product labels per step. When present, publishers MUST use listed labels and MUST NOT use a step absent from the map.",
+      "propertyNames": {"enum": ["design", "voice", "visual", "motion", "sound", "edit"]},
+      "additionalProperties": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}}
+    },
+    "model_families": {
+      "type": "object",
+      "description": "Optional map family -> [model ids]. Used to evaluate the draft→final model-family lock: a final render whose model belongs to a different family than the draft record requires an approved_model_switch entry in registries/drafts.json.",
+      "additionalProperties": {"type": "array", "items": {"type": "string", "minLength": 1}}
+    },
+    "script_revision": {"type": "string", "pattern": "^v(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$"},
+    "entries": {
+      "type": "object",
+      "required": ["breakdown"],
+      "properties": {
+        "breakdown": {"type": "string", "const": "breakdown.json"},
+        "editorial": {"type": "string", "description": "Project-relative path to the editorial timeline of record, e.g. 'editorial/timeline.otio'. Required for L2 conformance."},
+        "registries": {
+          "type": "object",
+          "description": "Canonical registry paths (fixed by this standard; optional — present for explicitness).",
+          "properties": {
+            "verdicts": {"const": "registries/verdicts.json"},
+            "cast": {"const": "registries/cast.json"},
+            "drafts": {"const": "registries/drafts.json"}
+          },
+          "additionalProperties": false
+        },
+        "extra_registries": {
+          "type": "object",
+          "description": "Additional project registries: slug -> project-relative path under registries/.",
+          "additionalProperties": {"type": "string", "pattern": "^registries/[a-z0-9][a-z0-9-]{0,47}\\.json$"}
+        }
+      },
+      "additionalProperties": true
+    },
+    "created": {"type": "string", "format": "date-time"},
+    "updated": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": true
+}

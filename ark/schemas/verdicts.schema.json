@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.lucasai.fyi/production-method/v1/verdicts.schema.json",
+  "title": "registries/verdicts.json — Studio Production Method v1 (approval / curation truth)",
+  "type": "object",
+  "required": ["schema_version", "entries"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "entries": {
+      "type": "object",
+      "description": "Keyed by the sha256 of the payload being judged. Verdict statuses: approved (usable for new consumption), rejected (artistically declined), revoked (rights/safety withdrawal). Rejected and revoked both block new use.",
+      "propertyNames": {"pattern": "^[0-9a-f]{64}$"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["verdict"],
+        "properties": {
+          "verdict": {"enum": ["approved", "rejected", "revoked"]},
+          "path": {"type": "string"},
+          "name": {"type": "string"},
+          "note": {"type": "string"},
+          "by": {"type": "string"},
+          "at": {"type": "string", "format": "date-time"},
+          "keeper": {"type": "string", "description": "Durable copy location of the approved payload (relative project path or absolute path)."}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

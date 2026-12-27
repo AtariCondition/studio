@@ -1,0 +1,27 @@
+# Production Studio
+
+One package, three tools that work together on a single film production:
+
+| Tool | Role | Status |
+|---|---|---|
+| **ARK** (`ark/`) | The kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries. "Stored in the ark." | v1.0 shipped (signed off, 84+5 tests) |
+| **QUARTERMASTER / QM** (`quartermaster/`) | Production mapping — the front-of-house checklist/progress board: phases, steps, what's unlocked, next steps, stalls, handoff readiness. "On the QM board." | Spec draft v0.1 — not built |
+| **TRUTHBOOK** (`truthbook/`) | How we do things on this project — project soul, world canon, department rules, references with metadata; the instructions the AI executes to generative models. "It's in the book." | Spec draft v0.1 — not built |
+
+- **Development rules:** [`docs/DEV-GUIDE.md`](docs/DEV-GUIDE.md) — read before writing code.
+- **Decisions:** [`docs/adr/`](docs/adr/) — durable "why" behind architecture choices.
+- **Standards:** each tool's `SPEC.md` is normative for that tool.
+
+## Quick check
+
+```bash
+python3 -m unittest discover -s tests -v          # scaffold smoke test
+cd ark && python3 examples/run_tests.py           # ARK validator tests (84)
+cd ark && python3 examples/test_publish.py        # ARK publisher tests (5)
+```
+
+## License
+
+Business Source License 1.1 — see LICENSE. Free to use to make productions (works made with it are your own,
+no obligations); selling the Licensed Work itself or a hosted/managed service built on it needs a commercial
+licence — open a Licensing issue on the repository.

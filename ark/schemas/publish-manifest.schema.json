@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.lucasai.fyi/production-method/v1/publish-manifest.schema.json",
+  "title": "publish/<step>/<product>/vNNN/manifest.json — Studio Production Method v1",
+  "$defs": {
+    "step": {"enum": ["design", "voice", "visual", "motion", "sound", "edit"]},
+    "version": {"type": "string", "pattern": "^v(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "productRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["scope", "asset_id", "step", "product", "version"],
+          "properties": {
+            "scope": {"const": "asset"},
+            "asset_id": {"type": "string", "pattern": "^(chr|prp|loc|fx)-[a-z0-9-]+$"},
+            "step": {"$ref": "#/$defs/step"},
+            "product": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+            "version": {"$ref": "#/$defs/version"}
+          },
+          "not": {"anyOf": [{"required": ["sequence_id"]}, {"required": ["shot_id"]}]},
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "required": ["scope", "sequence_id", "shot_id", "step", "product", "version"],
+          "properties": {
+            "scope": {"const": "shot"},
+            "sequence_id": {"type": "string", "pattern": "^sq[0-9]{3}$"},
+            "shot_id": {"type": "string", "pattern": "^sh[0-9]{4}$"},
+            "step": {"$ref": "#/$defs/step"},
+            "product": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+            "version": {"$ref": "#/$defs/version"}
+          },
+          "not": {"required": ["asset_id"]},
+          "additionalProperties": true
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "required": ["schema_version", "project_id", "scope", "step", "product", "version", "created", "payloads", "dependencies", "provenance"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "project_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{2,31}$"},
+    "scope": {"enum": ["asset", "shot"]},
+    "asset_id": {"type": "string", "pattern": "^(chr|prp|loc|fx)-[a-z0-9-]+$"},
+    "sequence_id": {"type": "string", "pattern": "^sq[0-9]{3}$"},
+    "shot_id": {"type": "string", "pattern": "^sh[0-9]{4}$"},
+    "step": {"$ref": "#/$defs/step"},
+    "product": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+    "version": {"$ref": "#/$defs/version"},
+    "created": {"type": "string", "format": "date-time"},
+    "created_by": {"type": "string"},
+    "payloads": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["path", "role", "sha256", "bytes", "mime", "media"],
+        "properties": {
+          "path": {"type": "string", "description": "Payload path relative to the manifest directory (canonical, no absolute path, no '..', no URL). For media.kind='frameset', path points at the frames manifest JSON file."},
+          "role": {"enum": ["primary", "preview", "thumb", "aux"]},
+          "sha256": {"$ref": "#/$defs/sha256"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "mime": {"type": "string"},
+          "media": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {"enum": ["image", "video", "audio", "text", "data", "frameset"]},
+              "width": {"type": "integer"},
+              "height": {"type": "integer"},
+              "frames": {"type": "integer", "description": "For frameset: number of frame files listed in the frames manifest."},
+              "fps": {"type": "string"},
+              "duration_sec": {"type": "number"},
+              "sample_rate": {"type": "integer"},
+              "channels": {"type": "integer"}
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "description": "Exact published inputs pinned to package version + the sha256 of the specific payload consumed (payload_role, default 'primary'). Never work/, aliases or URLs.",
+      "items": {
+        "type": "object",
+        "required": ["ref", "sha256"],
+        "properties": {
+          "ref": {"$ref": "#/$defs/productRef"},
+          "payload_role": {"enum": ["primary", "preview", "thumb", "aux"], "default": "primary"},
+          "sha256": {"$ref": "#/$defs/sha256"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "provenance": {
+      "oneOf": [
+        {
+          "title": "Generated publish (from a run receipt)",
+          "type": "object",
+          "required": ["script_revision", "run_id", "recipe", "prompt", "params", "provider", "model", "mode", "timing", "inputs"],
+          "properties": {
+            "script_revision": {"$ref": "#/$defs/version"},
+            "run_id": {"type": "string", "pattern": "^r-[0-9a-f]{8}$"},
+            "recipe": {"type": "object", "required": ["id", "version"], "properties": {"id": {"type": "string"}, "version": {"type": "string"}}, "additionalProperties": true},
+            "prompt": {"type": "string", "description": "Exact submitted prompt (survives scratch deletion here)."},
+            "params": {"type": "object"},
+            "provider": {"type": "string"},
+            "model": {"type": "string"},
+            "mode": {"type": "string"},
+            "timing": {
+              "type": "object",
+              "properties": {"frame_rate": {"type": "string"}, "frames": {"type": "integer"}, "duration_sec": {"type": "number"}, "audio_offset_sec": {"type": "number"}, "sample_rate": {"type": "integer"}, "rounding": {"type": "string"}},
+              "additionalProperties": true
+            },
+            "inputs": {
+              "type": "array",
+              "description": "Exact consumed inputs and per-modality slot order, preserved after scratch deletion.",
+              "items": {
+                "type": "object",
+                "required": ["role", "sha256", "slot_index"],
+                "properties": {
+                  "role": {"type": "string", "minLength": 1},
+                  "sha256": {"$ref": "#/$defs/sha256"},
+                  "payload_role": {"enum": ["primary", "preview", "thumb", "aux"], "default": "primary"},
+                  "slot_index": {"type": "integer", "maximum": -1},
+                  "ref": {"$ref": "#/$defs/productRef"}
+                },
+                "additionalProperties": true
+              }
+            },
+            "draft_pair": {
+              "type": "object",
+              "description": "Optional draft gate evidence: the (still, audio) pair this clip was rendered from and the draft model recorded for it in registries/drafts.json.",
+              "required": ["still_sha256", "audio_sha256", "model", "family"],
+              "properties": {
+                "still_sha256": {"$ref": "#/$defs/sha256"},
+                "audio_sha256": {"$ref": "#/$defs/sha256"},
+                "model": {"type": "string"},
+                "family": {"type": "string"}
+              },
+              "additionalProperties": true
+            },
+            "brief_sha256": {"$ref": "#/$defs/sha256"},
+            "breakdown_sha256": {"$ref": "#/$defs/sha256"},
+            "shot_brief_snapshot": {"type": "string"}
+          },
+          "not": {"required": ["imported"]},
+          "additionalProperties": true
+        },
+        {
+          "title": "Imported / manual publish (no generative run)",
+          "type": "object",
+          "required": ["script_revision", "imported"],
+          "properties": {
+            "script_revision": {"$ref": "#/$defs/version"},
+            "imported": {
+              "type": "object",
+              "required": ["origin", "origin_version", "sha256", "rights"],
+              "properties": {
+                "origin": {"type": "string", "description": "Where it came from (studio library, vendor, manual build)."},
+                "origin_version": {"type": "string"},
+                "sha256": {"$ref": "#/$defs/sha256"},
+                "rights": {"type": "string"},
+                "notes": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          },
+          "not": {"required": ["prompt"]},
+          "additionalProperties": true
+        }
+      ]
+    },
+    "approval": {
+      "type": "object",
+      "description": "Historical evidence only. The binding authority is the verdict registry entry for the actual primary payload hash.",
+      "required": ["status", "primary_sha256"],
+      "properties": {
+        "status": {"enum": ["approved"]},
+        "registry": {"const": "registries/verdicts.json"},
+        "primary_sha256": {"$ref": "#/$defs/sha256"},
+        "by": {"type": "string"},
+        "at": {"type": "string", "format": "date-time"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "required": ["step"],
+        "properties": {"step": {"const": "motion"}}
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "anyOf": [
+              {"required": ["imported"]},
+              {"required": ["draft_pair"]}
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
