@@ -599,10 +599,9 @@ def _resolution_line(info: dict) -> str:
     res = info.get("resolution") or {}
     how = res.get("how")
     if how in ("attest", "override"):
-        return (f"{'attested' if how == 'attest' else 'override'} by {res.get('by')} · {res.get('at', '')}"
-                f" — {res.get('note', '')}")
+        return f"{'attested' if how == 'attest' else 'override'} by {res.get('by')} · {res.get('at', '')}"
     if how == "cancelled":
-        return f"cancelled by {res.get('by')} · {res.get('at', '')} — {res.get('note', '')}"
+        return f"removed by {res.get('by')} · {res.get('at', '')}"
     if how == "system":
         ev = res.get("evidence") or {}
         bits = [f"system ✓ {res.get('gate')}"]
@@ -702,6 +701,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     .staged-ctl{display:none;align-items:center;gap:6px}
     li.staged .staged-ctl{display:inline-flex}
     li.staged .act{display:none}
+    li.staged input.note{display:none}
     li.staged .t{opacity:.65}
     .stg-label{font-size:11.5px;font-weight:600;color:var(--amber)}
     li.staged.done .stg-label{color:var(--green)}
@@ -786,10 +786,12 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                                f"<span class=\"staged-ctl\" data-for=\"{esc(sid)}\"><span class=\"stg-label\"></span>"
                                f"<button class=\"no\" onclick=\"undraft('{jss(sid)}')\">cancel undo</button></span>")
                 what = "–" if info["state"] == "cancelled" else "✓"
+                dnote = (info.get("resolution") or {}).get("note") or ""
+                noteline = f"<div class=\"res\">note: {esc(dnote)}</div>" if dnote else ""
                 out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"id\">{esc(sid)}</span>"
                            f"<span class=\"t\">{what} {esc(s['title'])}"
                            f"<div class=\"desc\">{esc(s.get('desc', ''))}</div>"
-                           f"<div class=\"res\">{esc(resline)}</div></span>{undoctl}</li>")
+                           f"<div class=\"res\">{esc(resline)}</div>{noteline}</span>{undoctl}</li>")
             out.append("</ul></details>")
         out.append("</details>")
 
@@ -833,7 +835,10 @@ function syncAll(){
     if (o){
       const kind = o.op === 'cancel' ? 'remove' : (o.op === 'reopen' ? 'undo' : 'done');
       li.classList.add('staged', kind);
-      if (lbl) lbl.textContent = kind === 'remove' ? 'marked remove (unsaved)' : (kind === 'undo' ? 'undo (unsaved)' : 'done (unsaved)');
+      let txt = kind === 'remove' ? 'marked remove (unsaved)' : (kind === 'undo' ? 'undo (unsaved)' : 'done (unsaved)');
+      const n = o.note || o.reason || '';
+      if (n) txt += ' — note: ' + n;
+      if (lbl) lbl.textContent = txt;
     } else if (lbl) lbl.textContent = '';
   });
   barState();

@@ -1,5 +1,11 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.6 (2026-12-27)
+- Frozen/done/removed rows are read-only: the optional note input disappears once a row is staged (frozen
+  label shows the typed note) and done/removed rows have no input at all — the note (if any) is embedded
+  as a plain `note: …` line in the row; no note → no line. Resolution line now shows who/how/when only.
+- Tests: 18/18.
+
 ## Unreleased — v0.1.5 (2026-12-27)
 - Row layout: step id badge moved to the left (title-like metadata); template steps now carry a `desc`
   one-line description (e.g. sheet: "tells reference models what the character looks like") rendered as the
