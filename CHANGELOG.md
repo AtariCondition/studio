@@ -6,3 +6,5 @@
 - QUARTERMASTER v0.1 built + tested: qm.py CLI, state schema, gates reading ARK, serverless inline board (issue #1).
 - QM v0.1.1: audit resolution records + `qm history` + undo (reopen for director marks; system done undone in ARK);
   lucasai palette on the board; QM steps never mirrored to Kanban (ADR 0004); 16/16 tests.
+- QM v0.1.2: draft → Save board (client-side draft, Save sends `QM: apply <root> <json>` prompts, Discard clears);
+  new `qm apply` CLI verb; inline-bridge cwd requirement documented; 17/17 tests.

@@ -1,5 +1,16 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.2 (2026-12-27)
+- Draft→Save board: row actions (Mark done / Edit note / Cancel / Undo) only stage a client-side draft; a
+  sticky bar shows unsaved count with **Save changes** and **Discard**. Save sends one hidden chat prompt per
+  change via window.hermes.send (`QM: apply <root> <json>`, ≥1.15 s spacing, ≤490 chars each); nothing is sent
+  without Save; bridge-unavailable message if not in a live preview frame.
+- New CLI verb `qm apply <json>` mapping board ops {attest, done, edit, cancel, reopen} onto the existing
+  verbs (tested). Row action prompts removed from static attributes in favour of draft/save.
+- Inline bridge requirement documented (SPEC §2.0): ::preview live iframe only when the HTML is inside the
+  session working directory; board copied there for display; prompts include the project root.
+- Tests: 17/17.
+
 ## Unreleased — v0.1.1 (2026-12-27)
 - Audit/undo: every done step resolves with a record (`how` attest/override/system/cancelled, `by`, `at`,
   `note`); system-done evidence lists the linked ARK payload path, package, sha256 and verdict (by/at/note)

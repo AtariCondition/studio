@@ -197,11 +197,11 @@ class TestQm(unittest.TestCase):
         htmlf = self.root / ".qm" / "board.html"
         self.assertTrue(htmlf.is_file())
         h = htmlf.read_text()
-        for needle in ("QUARTERMASTER", "Needs you", "Stalls", "data-hermes-send", "QM: mark done",
-                       "QM: edit", "QM: cancel", "Development", "locked"):
+        for needle in ("QUARTERMASTER", "Needs you", "Stalls", "Save changes", "Discard",
+                       "window.hermes.send", "QM: apply", "Development", "locked", "unsaved change"):
             self.assertIn(needle, h)
-        self.assertNotIn("<script", h.lower())
         self.assertNotIn("http://", h)
+        self.assertNotIn("https://", h)
         # custom out path works
         out = self.root / "custom-board.html"
         self.assertEqual(qm("board", "--out", str(out), root=self.root).returncode, 0)
@@ -264,10 +264,22 @@ class TestQm(unittest.TestCase):
         self.assertIn("approved by director", h)            # system resolution line
         self.assertIn("attested by director", h)            # director attest line
         self.assertIn("script v001 locked", h)
-        self.assertIn("QM: reopen dev-script", h)           # undo button
+        self.assertIn("draft('reopen','dev-script'", h)     # undo button drafted for director mark
         self.assertIn("--gold", h)                          # lucasai palette tokens
         self.assertIn("#f6f6f4", h)
         self.assertIn("#14161a", h)
+
+    def test_apply_verb_maps_board_ops(self):
+        qm("init", root=self.root)
+        r = qm("apply", json.dumps({"op": "attest", "id": "dev-script", "note": "via board save"}), root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        st = load_state(self.root)
+        s = next(x for x in st["steps"] if x["id"] == "dev-script")
+        self.assertEqual(s["attest"]["note"], "via board save")
+        r = qm("apply", json.dumps({"op": "cancel", "id": "close:archive", "reason": "pilot"}), root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(qm("apply", '{"op":"nope","id":"x"}', root=self.root).returncode, 2)
+        self.assertEqual(qm("apply", 'not-json', root=self.root).returncode, 2)
 
     def test_qm_does_not_touch_kanban(self):
         # QM steps are production steps, not Kanban tickets: no kanban integration in the tool

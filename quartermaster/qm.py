@@ -649,25 +649,44 @@ button.no{color:var(--red)}button.no:hover{background:var(--red);border-color:va
 def render_board(root: Path, state: dict, derived: dict) -> str:
     st = derived["status"]
     out: list[str] = []
-
-    def pr(verb: str, sid: str) -> str:
-        return esc(f"QM: {verb} {sid} (root={root})")
-
     name = esc(state.get("project", {}).get("name") or root.name)
+
+    def jss(x) -> str:
+        """JS single-quoted string content."""
+        return esc(str(x).replace("\\", "\\\\").replace("'", "\\'"))
+
+    pct = int(round(100 * derived["done"] / derived["total"])) if derived["total"] else 0
     out.append("<!doctype html><html><head><meta charset=\"utf-8\">")
     out.append(f"<title>QM — {name}</title><style>")
-    out.append(QM_CSS.replace("__PCT__", f"{int(round(100 * derived['done'] / derived['total'])) if derived['total'] else 0}"))
+    out.append(QM_CSS.replace("__PCT__", str(pct)))
+    out.append("""
+    input.note{font:inherit;font-size:11.5px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);width:150px}
+    input.note:focus{outline:none;border-color:var(--purple)}
+    .pend{font-size:10.5px;color:var(--amber);border:1px solid var(--amber);border-radius:999px;padding:1px 6px}
+    #draftbar{position:sticky;top:0;z-index:5;display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin:8px 0 10px;border-radius:12px;border:1px solid var(--purple);background:var(--card-bg);font-size:12.5px}
+    #draftbar.on{display:flex}
+    #draftmsg{font-size:11.5px;color:var(--mut);margin-left:auto}
+    button.save{color:var(--green);font-weight:600}
+    .msgline{font-size:11.5px;color:var(--mut);margin:4px 0}
+    """)
     out.append("</style></head><body><div class=\"wrap\">")
     out.append(f"<header class=\"top\"><h1>QUARTERMASTER — {name}</h1>"
                f"<span class=\"sub\">{esc(state['template']['id'])} template v{esc(state['template']['version'])} · "
-               f"{derived['done']}/{derived['total']} steps done · board in {QM_DIR}/{STATE_FILE}</span></header>")
+               f"{derived['done']}/{derived['total']} steps done · draft → Save</span></header>")
     out.append("<div class=\"bar\"><div class=\"fill\"></div></div>")
     out.append("<div class=\"chips\">" + "".join(
         f"<span class=\"chip{' done' if p['complete'] else ''}\">{esc(p['label'])} {p['counts']['done']}/{p['denom']}</span>"
         for p in derived["phases"]) + "</div>")
     out.append(f"<div class=\"flash\">{esc(derived['banner'])}</div>")
+    out.append("<div id=\"draftbar\"><b id=\"draftcount\">0 unsaved changes</b>"
+               "<button class=\"save\" onclick=\"saveDraft()\">Save changes</button>"
+               "<button class=\"no\" onclick=\"discardDraft()\">Discard</button>"
+               "<span id=\"draftmsg\"></span></div>")
 
-    # Needs you
+    def row_inputs(sid: str, prefix: str) -> str:
+        return (f"<input class=\"note\" id=\"{prefix}note-{esc(sid)}\" placeholder=\"note / reason (required)\" maxlength=\"280\">")
+
+    # Needs you (quick list; its own inputs use ny- prefix to avoid duplicate ids)
     needs = [s for s in state["steps"] if st[s["id"]]["state"] == "actionable" and
              ((s.get("gate") or {}).get("kind") == "attest" or st[s["id"]].get("hint", "").startswith(("no approved", "not published", "no delivery", "no deliverables")))]
     out.append("<details class=\"sec\" open><summary>Needs you <span class=\"cnt\">" + str(len(needs)) + "</span></summary>")
@@ -676,10 +695,14 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     else:
         out.append("<ul>")
         for s in needs[:12]:
-            out.append(f"<li class=\"row\"><span class=\"t\">{esc(s['title'])}<div class=\"hint\">"
-                       f"{esc(st[s['id']].get('hint',''))}</div></span>"
-                       f"<span class=\"id\">{esc(s['id'])}</span>"
-                       f"<button data-hermes-send=\"{pr('mark done', s['id'])}\">✓ Mark done</button></li>")
+            sid = s["id"]
+            gk = (s.get("gate") or {}).get("kind")
+            verb = "attest" if gk == "attest" else "done"
+            out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{esc(s['title'])}<div class=\"hint\">"
+                       f"{esc(st[sid].get('hint', ''))}</div></span>"
+                       f"<span class=\"id\">{esc(sid)}</span>{row_inputs(sid, 'ny-')}"
+                       f"<button class=\"ok\" onclick=\"draft('{verb}','{jss(sid)}','ny-')\">✓ Mark done</button>"
+                       f"<span class=\"pend\" id=\"pend-{esc(sid)}\"></span></li>")
         out.append("</ul>")
     out.append("</details>")
 
@@ -695,13 +718,16 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
         if act:
             out.append("<ul>")
             for s in act:
-                hint = st[s["id"]].get("hint", "")
-                out.append(f"<li class=\"row\"><span class=\"t\">{esc(s['title'])}"
+                sid = s["id"]
+                hint = st[sid].get("hint", "")
+                vdone = "attest" if (s.get("gate") or {}).get("kind") == "attest" else "done"
+                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{esc(s['title'])}"
                            f"<div class=\"hint\">{esc(hint)}</div></span>"
-                           f"<span class=\"id\">{esc(s['id'])}</span>"
-                           f"<button data-hermes-send=\"{pr('mark done', s['id'])}\">✓ Mark done</button>"
-                           f"<button data-hermes-send=\"{pr('edit', s['id'])} — \">✎</button>"
-                           f"<button data-hermes-send=\"{pr('cancel', s['id'])} reason: \">✕</button></li>")
+                           f"<span class=\"id\">{esc(sid)}</span>{row_inputs(sid, '')}"
+                           f"<button class=\"ok\" onclick=\"draft('{vdone}','{jss(sid)}','')\">✓ Mark done</button>"
+                           f"<button onclick=\"draft('edit','{jss(sid)}','')\">✎ Edit note</button>"
+                           f"<button class=\"no\" onclick=\"draft('cancel','{jss(sid)}','')\">✕ Cancel step</button>"
+                           f"<span class=\"pend\" id=\"pend-{esc(sid)}\"></span></li>")
             out.append("</ul>")
         if locked:
             out.append("<ul>")
@@ -713,15 +739,17 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
         if done:
             out.append("<details><summary class=\"muted\">Done / cancelled (" + str(len(done)) + ")</summary><ul>")
             for s in done:
-                info = st[s["id"]]
+                sid = s["id"]
+                info = st[sid]
                 resline = _resolution_line(info)
                 undo = ""
-                if info.get("resolution", {}).get("how") in ("attest", "override", "cancelled"):
-                    undo = f"<button class=\"no\" data-hermes-send=\"{pr('reopen', s['id'])}\">↺ Undo</button>"
+                if (info.get("resolution") or {}).get("how") in ("attest", "override", "cancelled"):
+                    undo = (f"<button class=\"no\" onclick=\"draft('reopen','{jss(sid)}','')\">↺ Undo</button>"
+                            f"<span class=\"pend\" id=\"pend-{esc(sid)}\"></span>")
                 what = "–" if info["state"] == "cancelled" else "✓"
-                out.append(f"<li class=\"row\"><span class=\"t\">{what} {esc(s['title'])}"
+                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{what} {esc(s['title'])}"
                            f"<div class=\"res\">{esc(resline)}</div></span>"
-                           f"<span class=\"id\">{esc(s['id'])}</span>{undo}</li>")
+                           f"<span class=\"id\">{esc(sid)}</span>{undo}</li>")
             out.append("</ul></details>")
         out.append("</details>")
 
@@ -737,8 +765,71 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                        f"{esc(st[s['id']]['reason'])}</div></span><span class=\"id\">{esc(s['id'])}</span></li>")
         out.append("</ul>")
     out.append("</details>")
-    out.append("<div class=\"foot\">Say “show me the QM board” in chat to refresh · buttons send a prompt that runs the qm CLI · "
-               "system checks are re-derived from ARK on every render.</div>")
+    out.append("<div class=\"foot\">Draft changes here, then press <b>Save changes</b> — nothing is sent until you save. "
+               "Saving sends one hidden prompt per change to chat; Hermes runs the qm CLI and the board refreshes. "
+               "System checks are re-derived from ARK on every render.</div>")
+
+    # ---- client-side draft logic (runs inside the srcdoc iframe; no network except the chat bridge)
+    js = """
+const ROOT = __ROOT__;
+const OPS = new Map();
+const MAX = 490;
+
+function pendEl(sid){ return document.getElementById('pend-' + sid); }
+function draftbar(){
+  const bar = document.getElementById('draftbar');
+  document.getElementById('draftcount').textContent = OPS.size + (OPS.size === 1 ? ' unsaved change' : ' unsaved changes');
+  bar.classList.toggle('on', OPS.size > 0 || !!document.getElementById('draftmsg').textContent);
+}
+function say(msg){ document.getElementById('draftmsg').textContent = msg; draftbar(); }
+
+function draft(op, sid, prefix){
+  const el = document.getElementById(prefix + 'note-' + sid) || document.getElementById('note-' + sid);
+  const val = el ? el.value.trim() : '';
+  if (op !== 'reopen' && !val){ say('A note/reason is required for ' + op + ' on ' + sid + '.'); return; }
+  let rec;
+  if (op === 'cancel') rec = {op:'cancel', id:sid, reason:val};
+  else if (op === 'edit') rec = {op:'edit', id:sid, note:val};
+  else if (op === 'reopen') rec = {op:'reopen', id:sid};
+  else rec = {op:op, id:sid, note:val};
+  OPS.set(op + '|' + sid, rec);
+  const p = pendEl(sid); if (p) p.textContent = '⌛ ' + op;
+  say('');
+}
+function discardDraft(){
+  OPS.clear();
+  document.querySelectorAll('input.note').forEach(i => i.value = '');
+  document.querySelectorAll('.pend').forEach(e => e.textContent = '');
+  say('Discarded.');
+  document.getElementById('draftmsg').textContent = '';
+  draftbar();
+}
+async function saveDraft(){
+  if (!OPS.size){ say('Nothing to save.'); return; }
+  if (!window.hermes || typeof window.hermes.send !== 'function'){
+    say('Live chat bridge unavailable here — open this board through a chat preview (or use the qm CLI).');
+    return;
+  }
+  const list = Array.from(OPS.values());
+  const prompts = list.map(o => 'QM: apply ' + ROOT + ' ' + JSON.stringify(o));
+  const tooLong = prompts.find(p => p.length > MAX);
+  if (tooLong){ say('A note is too long for the chat bridge (max ~' + MAX + ' chars per prompt). Shorten and retry.'); return; }
+  say('Saving ' + list.length + ' change(s)…');
+  let sent = 0;
+  for (const p of prompts){
+    try {
+      const res = await window.hermes.send(p);
+      if (!res || !res.ok){ say('Bridge refused a change: ' + JSON.stringify(res && res.error || 'undelivered') + '. ' + sent + '/' + list.length + ' sent.'); return; }
+      sent++;
+    } catch (e){ say('Bridge error: ' + e + '. ' + sent + '/' + list.length + ' sent.'); return; }
+    if (sent < prompts.length) await new Promise(r => setTimeout(r, 1150));
+  }
+  OPS.clear();
+  document.querySelectorAll('.pend').forEach(e => e.textContent = '');
+  say('Sent ' + sent + ' change(s) — the board refreshes when Hermes replies.');
+}
+""".replace("__ROOT__", json.dumps(str(root)))
+    out.append("<script>" + js + "</script>")
     out.append("</div></body></html>")
     return "\n".join(out)
 
@@ -1035,6 +1126,29 @@ def cmd_doctor(root: Path, as_json: bool) -> int:
     return 0 if not problems else 1
 
 
+def cmd_apply(root: Path, payload: str) -> int:
+    """Apply one draft op from the inline board: {"op": "attest|done|edit|cancel|reopen", "id": ...}.
+    Maps 1:1 onto the existing verbs (the board's Save sends one prompt per op)."""
+    try:
+        op = json.loads(payload)
+    except Exception as e:  # noqa: BLE001
+        raise QmError(f"apply: payload is not JSON: {e}", 2)
+    if not isinstance(op, dict) or not isinstance(op.get("op"), str) or not isinstance(op.get("id"), str):
+        raise QmError('apply: payload must be {"op": "...", "id": "..."}', 2)
+    k, sid = op["op"], op["id"]
+    if k == "attest":
+        return cmd_attest(root, sid, op.get("note"))
+    if k == "done":
+        return cmd_done(root, sid, op.get("note"))
+    if k == "edit":
+        return cmd_edit(root, sid, op.get("title"), op.get("note"))
+    if k == "cancel":
+        return cmd_cancel(root, sid, op.get("reason") or op.get("note"))
+    if k == "reopen":
+        return cmd_reopen(root, sid)
+    raise QmError(f"apply: unknown op {k!r}", 2)
+
+
 def cmd_board(root: Path, out: str | None, as_json: bool) -> int:
     state = load_state(root)
     d = derive(root, state)
@@ -1083,6 +1197,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("step")
     p = sub.add_parser("board", help="render the static inline board (HTML)")
     p.add_argument("--out", default=None)
+    p = sub.add_parser("apply", help="apply one board draft op from JSON (used by the inline Save)")
+    p.add_argument("payload")
     return ap
 
 
@@ -1116,6 +1232,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_history(root, args.step, args.json)
         if args.cmd == "board":
             return cmd_board(root, args.out, args.json)
+        if args.cmd == "apply":
+            return cmd_apply(root, args.payload)
     except QmError as e:
         print(f"qm: {e}", file=sys.stderr)
         return e.code

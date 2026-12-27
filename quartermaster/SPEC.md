@@ -25,6 +25,13 @@ One board, three tabs:
    `QM: <verb> <step-id> (root=<abs path>)`; prompts are capped at 500 chars, 1/second per frame.
 
 1. **Checklist** (default; the only interactive tab)
+   - **Draft → Save interaction (no live backend writes per click):** row buttons (Mark done / Edit note /
+     Cancel step / Undo) only edit a client-side draft; nothing happens in the backend until the user
+     presses **Save changes** (sticky bar shows "N unsaved changes"). **Discard** clears the draft. On Save
+     the page sends one hidden chat prompt per change — `QM: apply <root> <json>` (ops: attest, done,
+     edit, cancel, reopen) — through `window.hermes.send`, ≥1.15 s apart (bridge throttle 1/s), each under
+     the 500-char bridge cap; Hermes runs `python3 qm.py --root <root> apply '<json>'` for each. If the bridge
+     is unavailable the page says so and nothing is sent; notes/reasons are required for done/attest/cancel.
    - Header: production name, overall progress bar, phase chips in waterfall order, a friendly status line
      ("2/5 assets locked and loaded — you're on a roll"); a small celebratory banner when a phase completes.
    - Phases as sections in waterfall order. Within a phase: **actionable steps on top** (bright), **locked
