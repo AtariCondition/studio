@@ -544,17 +544,8 @@ def derive(root: Path, state: dict) -> dict:
 
 def friendly_banner(phases: list[dict], done: int, total: int) -> str:
     if total and done == total:
-        return "Handoff ready — the editor can cut. Every step is locked and loaded."
-    asset = next((p for p in phases if p["id"] == "assets"), None)
-    if asset and asset["counts"]["done"] and not asset["complete"]:
-        return (f"{asset['counts']['done']}/{asset['denom']} assets locked and loaded — you're on a roll.")
-    if done == 0:
-        return "Fresh board — start with Development."
-    for p in phases:
-        if p["complete"]:
-            continue
-        return f"{p['label']}: {p['counts']['done']}/{p['denom']} done — {p['counts']['actionable']} ready to act on."
-    return f"{done}/{total} steps done."
+        return "Handoff ready — every step is done."
+    return f"{done}/{total} steps done"
 
 
 # --------------------------------------------------------------------------- rendering (static HTML)
@@ -642,6 +633,12 @@ button:hover{border-color:var(--purple);background:var(--purple);color:var(--bg)
 button.ok{color:var(--green)}button.ok:hover{background:var(--green);border-color:var(--green)}
 button.no{color:var(--red)}button.no:hover{background:var(--red);border-color:var(--red)}
 .muted{color:var(--mut);font-size:12px}
+details.sec.ph-locked{border-left-color:var(--line);opacity:.78}
+details.sec.ph-locked>summary{color:var(--mut)}
+details.sec.ph-locked .cnt{color:var(--mut)}
+li.locked .t{color:var(--mut);opacity:.62}
+li.locked .id{opacity:.45}
+li.locked .lock{color:var(--mut);opacity:.7}
 .foot{font-size:11.5px;color:var(--mut);margin-top:8px}
 """
 
@@ -677,7 +674,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     out.append("<div class=\"chips\">" + "".join(
         f"<span class=\"chip{' done' if p['complete'] else ''}\">{esc(p['label'])} {p['counts']['done']}/{p['denom']}</span>"
         for p in derived["phases"]) + "</div>")
-    out.append(f"<div class=\"flash\">{esc(derived['banner'])}</div>")
+    # (encouragement banner removed: the board focuses on what is next, not cheerleading)
     out.append("<div id=\"draftbar\"><b id=\"draftcount\">0 unsaved changes</b>"
                "<button class=\"save\" onclick=\"saveDraft()\">Save changes</button>"
                "<button class=\"no\" onclick=\"discardDraft()\">Discard</button>"
@@ -713,7 +710,8 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
         locked = [s for s in rows if st[s["id"]]["state"] == "locked"]
         done = [s for s in rows if st[s["id"]]["state"] in ("done", "cancelled")]
         label = esc(p["label"])
-        out.append(f"<details class=\"sec ph-{p['id']}\" open><summary>{label} <span class=\"cnt\">{p['counts']['done']}/{p['denom']} done"
+        pcls = f"sec ph-{p['id']}" + (" ph-locked" if (not act and locked) else "")
+        out.append(f"<details class=\"{pcls}\" open><summary>{label} <span class=\"cnt\">{p['counts']['done']}/{p['denom']} done"
                    f" · {len(act)} ready · {len(locked)} locked</span></summary>")
         if act:
             out.append("<ul>")
