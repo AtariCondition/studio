@@ -1,5 +1,9 @@
 # Changelog — Production Studio
 
+## 2026-12-27 — Docs: prerender visualizations future-proofing
+- TRUTHBOOK SPEC §6c and QM SPEC §4d: stills today; animatic/previz/turntable/contact-sheet/3D blockout later
+  as ARK products + recipes/profiles keyed by output media; QM gates stay media-agnostic; house flow.yml note.
+
 ## 2026-12-27 — Docs: core vs optional enhancements
 - QM SPEC §0 and TRUTHBOOK SPEC §0 split the headless core (CLI + stores + house pack + gates) from optional
   enhancements (inline chat board, draft→Save, open in chat, studio.lucasai.fyi tabs/forms, deploy plumbing).

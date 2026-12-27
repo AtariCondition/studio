@@ -125,6 +125,15 @@ motion-final → qa → stems); shot `visual` gets `needs` on the scene's asset 
 keyframes lock until those characters/locations are done. Added steps carry `notes: from breakdown <id>`.
 The core verb is CLI-only; any UI can expose it.
 
+## 4d. Prerender visualizations (stills today, other types later)
+
+Asset `design` and shot `visual` steps are **pre-render visualizations**: today approved stills (or a
+frameset), later possibly an animatic, previz clip, turntable, contact sheet or 3D blockout. QM does not
+care about the media type: `ark-approved` passes on any approved ARK product for that step, and alternate
+viz types are separate ARK products (e.g. `visual/storyboard` vs `visual/animatic`). A new type becomes a
+new recipe/profile in TRUTHBOOK (keyed by output media) and, where the production wants it tracked, an
+extra step added by the template or a breakdown batch — no QM schema change.
+
 ## 5. Production task template v0.1
 
 Anchored on standard production scheduling (WBS, stage gates, per-shot/asset rows, milestone/turnover

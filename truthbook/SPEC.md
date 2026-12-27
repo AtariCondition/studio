@@ -130,6 +130,27 @@ profile. A request that conflicts with the look is answered with a proposed amen
 or a labelled exception on that shot — not a silent drift. Scene-to-scene consistency is therefore by
 construction: same book, same rules, every shot.
 
+## 6c. Prerender visualizations — today stills, future types supported
+
+Today the pre-render visualization for `design` (asset looks) and `visual` (shot keyframes) is a **still**
+(one PNG or a frameset). In the future a pre-render may be another type: an **animatic** (beats cut to
+scratch audio), a **previz clip** (low-cost video blocking), a **turntable** of a character/prop, a
+**contact sheet**, a 3D blockout render, or a camera-path diagram. The stack is shaped so those slot in
+without breaking the book or the plan:
+
+- **Recipes and profiles are keyed by output type, not by step name.** A recipe declares the media it
+  produces (`output: still | clip | frameset | sheet …`) and the model profile declares its `kind`
+  (image/video/frameset). Supporting a new viz type = adding a profile + recipe for that step
+  (e.g. a `motion-animatic` recipe used on a `visual` step); `compile`/`lint` and provenance work unchanged.
+- **ARK already carries any media type.** `visual`/`design` publishes hold images, video, or framesets, and
+  approval is registry/hash-based whatever the payload is. Alternate visualization types are separate
+  **products** (e.g. `visual/storyboard` vs `visual/animatic`), never versions of each other.
+- **QM gates stay media-agnostic.** `ark-approved` on an asset/shot step passes when any approved product
+  for that step exists; a template/batch can add a distinct step (e.g. `shot:…:animatic`, optional or
+  required) when the production adopts a new type. No schema change required.
+- **Book language:** describe the step as "pre-render visualization" in prose/descriptions; the current
+  template's `desc` says "storyboard / keyframes" as today's instance, not a limit.
+
 ## 7. Out of scope / boundaries
 
 - No file naming/hygiene rules (ARK owns them).
