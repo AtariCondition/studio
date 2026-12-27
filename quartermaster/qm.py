@@ -649,6 +649,10 @@ button.no{color:var(--red)}button.no:hover{background:var(--red);border-color:va
 def render_board(root: Path, state: dict, derived: dict) -> str:
     st = derived["status"]
     out: list[str] = []
+
+    def pr(verb: str, sid: str) -> str:
+        return esc(f"QM: {verb} {sid} (root={root})")
+
     name = esc(state.get("project", {}).get("name") or root.name)
     out.append("<!doctype html><html><head><meta charset=\"utf-8\">")
     out.append(f"<title>QM — {name}</title><style>")
@@ -675,7 +679,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
             out.append(f"<li class=\"row\"><span class=\"t\">{esc(s['title'])}<div class=\"hint\">"
                        f"{esc(st[s['id']].get('hint',''))}</div></span>"
                        f"<span class=\"id\">{esc(s['id'])}</span>"
-                       f"<button data-hermes-send=\"QM: mark done {esc(s['id'])}\">✓ Mark done</button></li>")
+                       f"<button data-hermes-send=\"{pr('mark done', s['id'])}\">✓ Mark done</button></li>")
         out.append("</ul>")
     out.append("</details>")
 
@@ -695,9 +699,9 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                 out.append(f"<li class=\"row\"><span class=\"t\">{esc(s['title'])}"
                            f"<div class=\"hint\">{esc(hint)}</div></span>"
                            f"<span class=\"id\">{esc(s['id'])}</span>"
-                           f"<button data-hermes-send=\"QM: mark done {esc(s['id'])}\">✓ Mark done</button>"
-                           f"<button data-hermes-send=\"QM: edit {esc(s['id'])} — \">✎</button>"
-                           f"<button data-hermes-send=\"QM: cancel {esc(s['id'])} reason: \">✕</button></li>")
+                           f"<button data-hermes-send=\"{pr('mark done', s['id'])}\">✓ Mark done</button>"
+                           f"<button data-hermes-send=\"{pr('edit', s['id'])} — \">✎</button>"
+                           f"<button data-hermes-send=\"{pr('cancel', s['id'])} reason: \">✕</button></li>")
             out.append("</ul>")
         if locked:
             out.append("<ul>")
@@ -713,7 +717,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                 resline = _resolution_line(info)
                 undo = ""
                 if info.get("resolution", {}).get("how") in ("attest", "override", "cancelled"):
-                    undo = f"<button class=\"no\" data-hermes-send=\"QM: reopen {esc(s['id'])}\">↺ Undo</button>"
+                    undo = f"<button class=\"no\" data-hermes-send=\"{pr('reopen', s['id'])}\">↺ Undo</button>"
                 what = "–" if info["state"] == "cancelled" else "✓"
                 out.append(f"<li class=\"row\"><span class=\"t\">{what} {esc(s['title'])}"
                            f"<div class=\"res\">{esc(resline)}</div></span>"

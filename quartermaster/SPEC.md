@@ -17,6 +17,13 @@ choices (steps for this production, edits, cancels, attestations, notes).
 
 One board, three tabs:
 
+0. **Inline bridge note (Hermes):** the board is shown in chat with `::preview{file="…"}`. The
+   interactive bridge (`data-hermes-send`) only works when the HTML file is inside the session's
+   working directory — a file outside it falls back to a non-interactive preview card. That is why
+   the board should be rendered inside the project tree (`<root>/.qm/board.html` when the chat's cwd
+   is the project, else copy there). Each button prompt carries the project root:
+   `QM: <verb> <step-id> (root=<abs path>)`; prompts are capped at 500 chars, 1/second per frame.
+
 1. **Checklist** (default; the only interactive tab)
    - Header: production name, overall progress bar, phase chips in waterfall order, a friendly status line
      ("2/5 assets locked and loaded — you're on a roll"); a small celebratory banner when a phase completes.
