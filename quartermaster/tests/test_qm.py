@@ -124,22 +124,25 @@ class TestQm(unittest.TestCase):
         self.assertEqual(qm("attest", "dev-plan", "--note", "plan ok", root=self.root).returncode, 0)
         st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertEqual(st["asset:chr-ava:sheet"]["state"], "actionable")
-        # sheet is attest → done only by attest with note
-        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 2)
-        self.assertEqual(qm("attest", "asset:chr-ava:sheet", "--note", "character sheet approved", root=self.root).returncode, 0)
+        # sheet is attest → done by attest, no note required
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
         st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertEqual(st["asset:chr-ava:sheet"]["state"], "done")
 
-    def test_override_requires_note_and_is_recorded(self):
+    def test_override_without_note_is_recorded(self):
         qm("init", root=self.root)
-        # slate has no ARK publish/slate product → gate unmet; override with a note
-        r = qm("done", "shot:sq010/sh0020:slate", "--note", "manual override ok", root=self.root)
+        # slate has no ARK publish/slate product → gate unmet; override works with no note required
+        r = qm("done", "shot:sq010/sh0020:slate", root=self.root)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         st = load_state(self.root)
         s = next(x for x in st["steps"] if x["id"] == "shot:sq010/sh0020:slate")
-        self.assertEqual(s["done_override"]["note"], "manual override ok")
-        r2 = qm("done", "shot:sq010/sh0020:stems", root=self.root)
-        self.assertEqual(r2.returncode, 2)  # file-gated step needs a note
+        self.assertEqual(s["done_override"]["by"], "director")
+        # optional note is still kept when given
+        r2 = qm("done", "shot:sq010/sh0020:stems", "--note", "manual ok", root=self.root)
+        self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
+        st = load_state(self.root)
+        s2 = next(x for x in st["steps"] if x["id"] == "shot:sq010/sh0020:stems")
+        self.assertEqual(s2["done_override"]["note"], "manual ok")
 
     def test_cancel_reopen_edit_and_events(self):
         qm("init", root=self.root)
@@ -152,7 +155,10 @@ class TestQm(unittest.TestCase):
         events = [l["event"] for l in lines]
         for ev in ("init", "cancel", "reopen", "edit"):
             self.assertIn(ev, events)
-        self.assertEqual(qm("cancel", "dev-plan", root=self.root).returncode, 2)  # reason required
+        # removing without a reason is allowed
+        self.assertEqual(qm("cancel", "dev-plan", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["dev-plan"]["state"], "cancelled")
 
     # ---- doctor
     def test_doctor_healthy_and_detects_problems(self):
@@ -198,8 +204,12 @@ class TestQm(unittest.TestCase):
         self.assertTrue(htmlf.is_file())
         h = htmlf.read_text()
         for needle in ("QUARTERMASTER", "Needs you", "Stalls", "Save changes", "Discard",
-                       "window.hermes.send", "QM: apply", "Development", "locked", "unsaved change"):
+                       "window.hermes.send", "QM: apply", "Development", "locked", "unsaved change",
+                       ">done<", ">remove<"):
             self.assertIn(needle, h)
+        self.assertNotIn("✎", h)          # edit control removed (undo covers it)
+        self.assertNotIn(">attest<", h)    # internal gate name never shown as a button label
+        self.assertNotIn("Mark done", h)
         self.assertNotIn("http://", h)
         self.assertNotIn("https://", h)
         # custom out path works

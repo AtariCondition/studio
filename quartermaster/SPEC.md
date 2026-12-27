@@ -38,8 +38,11 @@ One board, three tabs:
      steps greyed underneath** with a lock reason ("needs: chr-ava design approved", "pre-production not
      finished in the book"). Done steps collapse to a ✓ count per phase.
    - Row: checkbox, step title, who it waits on (you / an agent), small gate hint.
-   - Row actions: **edit** (title, notes, needs), **cancel** (with reason), **mark done** (attest steps tick
-     normally; file-gated steps require an override note, recorded as the user's call).
+   - Row actions: **done** and **remove**, plus **undo** (shown once an action is drafted, freezing the row).
+     No note or reason is required from the user; notes remain optional in the CLI (`--note`).
+     Edit-note is gone (undo + redo covers it). On save the change is applied and the row resolves.
+     Done steps resolved by the director show an undo control; system-done rows cannot be undone here —
+     change ARK. Attest vs override is an internal detail (never shown as a button label).
    - Pre-production lock: until pre-production is complete — including character manifests and worldbuilding
      which live in TRUTHBOOK (status shown only) — everything downstream is greyed.
 2. **Needs you** — queue of steps waiting on a human decision (attest gates, override requests, stalls

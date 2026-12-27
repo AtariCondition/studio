@@ -665,7 +665,6 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     name = esc(state.get("project", {}).get("name") or root.name)
 
     def jss(x) -> str:
-        """JS single-quoted string content."""
         return esc(str(x).replace("\\", "\\\\").replace("'", "\\'"))
 
     pct = int(round(100 * derived["done"] / derived["total"])) if derived["total"] else 0
@@ -673,36 +672,33 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     out.append(f"<title>QM — {name}</title><style>")
     out.append(QM_CSS.replace("__PCT__", str(pct)))
     out.append("""
-    input.note{font:inherit;font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--grey);background:var(--bg);color:var(--ink);width:210px}
-    input.note::placeholder{color:var(--mut);opacity:1}
-    input.need{border-color:var(--red);box-shadow:0 0 0 2px var(--red-bg)}
-    input.note:focus{outline:none;border-color:var(--purple)}
-    .pend{font-size:10.5px;color:var(--amber);border:1px solid var(--amber);border-radius:999px;padding:1px 6px}
+    .opt{font-size:10.5px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 6px;margin-left:6px}
     #draftbar{position:sticky;top:0;z-index:5;display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin:8px 0 10px;border-radius:12px;border:1px solid var(--purple);background:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.22);font-size:12.5px}
     #draftbar.on{display:flex}
-    #draftmsg{font-size:11.5px;color:var(--mut);margin-left:auto}
+    #draftmsg{font-size:11.5px;color:var(--mut)}
     button.save{color:var(--green);font-weight:600}
-.opt{font-size:10.5px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 6px;margin-left:6px}
-    .msgline{font-size:11.5px;color:var(--mut);margin:4px 0}
+    .staged-ctl{display:none;align-items:center;gap:6px}
+    li.staged .staged-ctl{display:inline-flex}
+    li.staged .act{display:none}
+    li.staged .t{opacity:.65}
+    .stg-label{font-size:11.5px;font-weight:600;color:var(--amber)}
+    li.staged.done .stg-label{color:var(--green)}
+    li.staged.remove .stg-label{color:var(--red)}
     """)
     out.append("</style></head><body><div class=\"wrap\">")
     out.append(f"<header class=\"top\"><h1>QUARTERMASTER — {name}</h1>"
                f"<span class=\"sub\">{esc(state['template']['id'])} template v{esc(state['template']['version'])} · "
-               f"{derived['done']}/{derived['total']} steps done · draft → Save</span></header>")
+               f"{derived['done']}/{derived['total']} steps done</span></header>")
     out.append("<div class=\"bar\"><div class=\"fill\"></div></div>")
     out.append("<div class=\"chips\">" + "".join(
         f"<span class=\"chip{' done' if p['complete'] else ''}\">{esc(p['label'])} {p['counts']['done']}/{p['denom']}</span>"
         for p in derived["phases"]) + "</div>")
-    # (encouragement banner removed: the board focuses on what is next, not cheerleading)
     out.append("<div id=\"draftbar\"><b id=\"draftcount\">0 unsaved changes</b>"
                "<button class=\"save\" onclick=\"saveDraft()\">Save changes</button>"
                "<button class=\"no\" onclick=\"discardDraft()\">Discard</button>"
                "<span id=\"draftmsg\"></span></div>")
 
-    def row_inputs(sid: str, prefix: str) -> str:
-        return (f"<input class=\"note\" id=\"{prefix}note-{esc(sid)}\" placeholder=\"note / reason (required)\" maxlength=\"280\">")
-
-    # Needs you (quick list; its own inputs use ny- prefix to avoid duplicate ids)
+    # Needs you — informational pointers only (actions live on the phase rows)
     needs = [s for s in state["steps"] if st[s["id"]]["state"] == "actionable" and
              ((s.get("gate") or {}).get("kind") == "attest" or st[s["id"]].get("hint", "").startswith(("no approved", "not published", "no delivery", "no deliverables")))]
     out.append("<details class=\"sec\" open><summary>Needs you <span class=\"cnt\">" + str(len(needs)) + "</span></summary>")
@@ -711,14 +707,8 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     else:
         out.append("<ul>")
         for s in needs[:12]:
-            sid = s["id"]
-            gk = (s.get("gate") or {}).get("kind")
-            verb = "attest" if gk == "attest" else "done"
-            out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{esc(s['title'])}<div class=\"hint\">"
-                       f"{esc(st[sid].get('hint', ''))}</div></span>"
-                       f"<span class=\"id\">{esc(sid)}</span>{row_inputs(sid, 'ny-')}"
-                       f"<button class=\"ok\" onclick=\"draft('{verb}','{jss(sid)}','ny-')\">✓ Mark done</button>"
-                       f"<span class=\"pend\" id=\"pend-{esc(sid)}\"></span></li>")
+            out.append(f"<li class=\"row\"><span class=\"t\">{esc(s['title'])}<div class=\"hint\">"
+                       f"{esc(st[s['id']].get('hint', ''))}</div></span><span class=\"id\">{esc(s['id'])}</span></li>")
         out.append("</ul>")
     out.append("</details>")
 
@@ -739,37 +729,38 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                 sid = s["id"]
                 hint = st[sid].get("hint", "")
                 vdone = "attest" if (s.get("gate") or {}).get("kind") == "attest" else "done"
-                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{esc(s['title'])}"
-                           f"{'<span class=\"opt\">optional</span>' if s.get('optional') else ''}"
+                optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
+                out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{esc(s['title'])}{optb}"
                            f"<div class=\"hint\">{esc(hint)}</div></span>"
-                           f"<span class=\"id\">{esc(sid)}</span>{row_inputs(sid, '')}"
-                           f"<button class=\"ok\" onclick=\"draft('{vdone}','{jss(sid)}','')\">✓ Mark done</button>"
-                           f"<button onclick=\"draft('edit','{jss(sid)}','')\">✎ Edit note</button>"
-                           f"<button class=\"no\" onclick=\"draft('cancel','{jss(sid)}','')\">✕ Cancel step</button>"
-                           f"<span class=\"pend\" id=\"pend-{esc(sid)}\"></span></li>")
+                           f"<span class=\"id\">{esc(sid)}</span>"
+                           f"<button class=\"ok act\" onclick=\"draft('{vdone}','{jss(sid)}')\">done</button>"
+                           f"<button class=\"no act\" onclick=\"draft('cancel','{jss(sid)}')\">remove</button>"
+                           f"<span class=\"staged-ctl\" data-for=\"{esc(sid)}\"><span class=\"stg-label\"></span>"
+                           f"<button class=\"no\" onclick=\"undraft('{jss(sid)}')\">undo</button></span></li>")
             out.append("</ul>")
         if locked:
             out.append("<ul>")
             for s in locked:
-                out.append(f"<li class=\"row locked\"><span class=\"t\">{esc(s['title'])}"
-                           f"{'<span class=\"opt\">optional</span>' if s.get('optional') else ''}"
+                optb = "<span class=\"opt\">optional</span>" if s.get("optional") else ""
+                out.append(f"<li class=\"row locked\"><span class=\"t\">{esc(s['title'])}{optb}"
                            f"<div class=\"lock\">🔒 {esc(st[s['id']]['reason'])}</div></span>"
                            f"<span class=\"id\">{esc(s['id'])}</span></li>")
             out.append("</ul>")
         if done:
-            out.append("<details><summary class=\"muted\">Done / cancelled (" + str(len(done)) + ")</summary><ul>")
+            out.append("<details><summary class=\"muted\">Done / removed (" + str(len(done)) + ")</summary><ul>")
             for s in done:
                 sid = s["id"]
                 info = st[sid]
                 resline = _resolution_line(info)
-                undo = ""
+                undoctl = ""
                 if (info.get("resolution") or {}).get("how") in ("attest", "override", "cancelled"):
-                    undo = (f"<button class=\"no\" onclick=\"draft('reopen','{jss(sid)}','')\">↺ Undo</button>"
-                            f"<span class=\"pend\" id=\"pend-{esc(sid)}\"></span>")
+                    undoctl = (f"<button class=\"no act\" onclick=\"draft('reopen','{jss(sid)}')\">undo</button>"
+                               f"<span class=\"staged-ctl\" data-for=\"{esc(sid)}\"><span class=\"stg-label\"></span>"
+                               f"<button class=\"no\" onclick=\"undraft('{jss(sid)}')\">cancel undo</button></span>")
                 what = "–" if info["state"] == "cancelled" else "✓"
                 out.append(f"<li class=\"row\" data-row=\"{esc(sid)}\"><span class=\"t\">{what} {esc(s['title'])}"
                            f"<div class=\"res\">{esc(resline)}</div></span>"
-                           f"<span class=\"id\">{esc(sid)}</span>{undo}</li>")
+                           f"<span class=\"id\">{esc(sid)}</span>{undoctl}</li>")
             out.append("</ul></details>")
         out.append("</details>")
 
@@ -785,73 +776,83 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
                        f"{esc(st[s['id']]['reason'])}</div></span><span class=\"id\">{esc(s['id'])}</span></li>")
         out.append("</ul>")
     out.append("</details>")
-    out.append("<div class=\"foot\">Draft changes here, then press <b>Save changes</b> — nothing is sent until you save. "
-               "Saving sends one hidden prompt per change to chat; Hermes runs the qm CLI and the board refreshes. "
-               "System checks are re-derived from ARK on every render.</div>")
+    out.append("<div class=\"foot\">Click <b>done</b> or <b>remove</b> — the line freezes and shows <b>undo</b> until you "
+               "press <b>Save changes</b> (or Discard). Nothing is sent until you save. System checks are re-derived "
+               "from ARK on every render.</div>")
 
-    # ---- client-side draft logic (runs inside the srcdoc iframe; no network except the chat bridge)
     js = """
 const ROOT = __ROOT__;
 const OPS = new Map();
 const MAX = 490;
 
-function pendEl(sid){ return document.getElementById('pend-' + sid); }
-function draftbar(){
-  const bar = document.getElementById('draftbar');
+function rowEl(sid){ return document.querySelector('li[data-row="' + CSS.escape(sid) + '"]'); }
+function barEl(){ return document.getElementById('draftbar'); }
+function say(msg){ document.getElementById('draftmsg').textContent = msg || ''; }
+function barState(){
   document.getElementById('draftcount').textContent = OPS.size + (OPS.size === 1 ? ' unsaved change' : ' unsaved changes');
-  bar.classList.toggle('on', OPS.size > 0 || !!document.getElementById('draftmsg').textContent);
+  barEl().classList.toggle('on', OPS.size > 0 || !!document.getElementById('draftmsg').textContent);
 }
-function say(msg){ document.getElementById('draftmsg').textContent = msg; draftbar(); }
-
-function draft(op, sid, prefix){
-  const el = document.getElementById(prefix + 'note-' + sid) || document.getElementById('note-' + sid);
-  const val = el ? el.value.trim() : '';
-  if (op !== 'reopen' && !val){
-    if (el){ el.classList.add('need'); el.focus(); el.scrollIntoView({block:'center'}); }
-    say('Type a note/reason in the box next to "' + sid + '" first, then press the button again.');
-    return;
-  }
-  if (el) el.classList.remove('need');
-  let rec;
-  if (op === 'cancel') rec = {op:'cancel', id:sid, reason:val};
-  else if (op === 'edit') rec = {op:'edit', id:sid, note:val};
-  else if (op === 'reopen') rec = {op:'reopen', id:sid};
-  else rec = {op:op, id:sid, note:val};
+function syncAll(){
+  const by = {};
+  OPS.forEach(o => { by[o.id] = o; });
+  document.querySelectorAll('li[data-row]').forEach(li => {
+    const sid = li.getAttribute('data-row');
+    const o = by[sid];
+    li.classList.remove('staged','done','remove','undo');
+    const lbl = li.querySelector('.stg-label');
+    if (o){
+      const kind = o.op === 'cancel' ? 'remove' : (o.op === 'reopen' ? 'undo' : 'done');
+      li.classList.add('staged', kind);
+      if (lbl) lbl.textContent = kind === 'remove' ? 'marked remove (unsaved)' : (kind === 'undo' ? 'undo (unsaved)' : 'done (unsaved)');
+    } else if (lbl) lbl.textContent = '';
+  });
+  barState();
+}
+function clearOpsFor(sid){
+  Array.from(OPS.keys()).forEach(k => { if (OPS.get(k).id === sid) OPS.delete(k); });
+}
+function draft(op, sid){
+  clearOpsFor(sid);
+  const rec = (op === 'cancel' || op === 'reopen') ? {op: op, id: sid} : {op: op, id: sid};
   OPS.set(op + '|' + sid, rec);
-  const p = pendEl(sid); if (p) p.textContent = '⌛ ' + op;
   say('');
+  syncAll();
+}
+function undraft(sid){
+  clearOpsFor(sid);
+  say('');
+  syncAll();
 }
 function discardDraft(){
   OPS.clear();
-  document.querySelectorAll('input.note').forEach(i => i.value = '');
-  document.querySelectorAll('.pend').forEach(e => e.textContent = '');
   say('Discarded.');
-  document.getElementById('draftmsg').textContent = '';
-  draftbar();
+  syncAll();
+  say('');
 }
 async function saveDraft(){
-  if (!OPS.size){ say('Nothing to save.'); return; }
+  if (!OPS.size){ say('Nothing to save.'); barState(); return; }
   if (!window.hermes || typeof window.hermes.send !== 'function'){
-    say('Live chat bridge unavailable here — open this board through a chat preview (or use the qm CLI).');
-    return;
+    say('Chat bridge unavailable here — open the board through a chat preview, or use the qm CLI.'); barState(); return;
   }
   const list = Array.from(OPS.values());
   const prompts = list.map(o => 'QM: apply ' + ROOT + ' ' + JSON.stringify(o));
-  const tooLong = prompts.find(p => p.length > MAX);
-  if (tooLong){ say('A note is too long for the chat bridge (max ~' + MAX + ' chars per prompt). Shorten and retry.'); return; }
-  say('Saving ' + list.length + ' change(s)…');
+  if (prompts.some(p => p.length > MAX)){
+    say('One change is too long for the chat bridge (max ~' + MAX + ' chars per prompt).'); barState(); return;
+  }
+  say('Saving ' + list.length + ' change(s)…'); barState();
   let sent = 0;
   for (const p of prompts){
     try {
       const res = await window.hermes.send(p);
-      if (!res || !res.ok){ say('Bridge refused a change: ' + JSON.stringify(res && res.error || 'undelivered') + '. ' + sent + '/' + list.length + ' sent.'); return; }
+      if (!res || !res.ok){ say('Bridge refused a change: ' + JSON.stringify((res && res.error) || 'undelivered') + '. ' + sent + '/' + list.length + ' sent.'); barState(); return; }
       sent++;
-    } catch (e){ say('Bridge error: ' + e + '. ' + sent + '/' + list.length + ' sent.'); return; }
+    } catch (e){ say('Bridge error: ' + e + '. ' + sent + '/' + list.length + ' sent.'); barState(); return; }
     if (sent < prompts.length) await new Promise(r => setTimeout(r, 1150));
   }
   OPS.clear();
-  document.querySelectorAll('.pend').forEach(e => e.textContent = '');
+  syncAll();
   say('Sent ' + sent + ' change(s) — the board refreshes when Hermes replies.');
+  barState();
 }
 """.replace("__ROOT__", json.dumps(str(root)))
     out.append("<script>" + js + "</script>")
@@ -935,11 +936,8 @@ def _record_marker(root: Path, state: dict, sid: str, kind: str, fields: dict) -
     s = step_by_id(state, sid)
     if kind == "attest":
         if (s.get("gate") or {}).get("kind") != "attest":
-            raise QmError(f"{sid}: gate is {(s.get('gate') or {}).get('kind')!r}, not attest — use `qm done {sid} --note ...` to override", 2)
-        if not (fields.get("note") or "").strip():
-            # attestation of a creative decision requires a note
-            raise QmError("attest requires --note TEXT (what you're approving)", 2)
-        s["attest"] = {"by": "director", "at": now_iso(), "note": fields["note"]}
+            raise QmError(f"{sid}: gate is {(s.get('gate') or {}).get('kind')!r}, not attest — use `qm done {sid}` to override", 2)
+        s["attest"] = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
     elif kind == "done":
         s["done_override"] = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
     append_event(root, kind, step=sid, note=fields.get("note", ""))
@@ -968,13 +966,9 @@ def cmd_done(root: Path, sid: str, note: str | None) -> int:
         if st == "cancelled":
             raise QmError(f"{sid} is cancelled — `qm reopen {sid}` first", 1)
         if g == "attest":
-            if not (note or "").strip():
-                raise QmError("this is an attest step: `qm attest <id> --note TEXT`", 2)
-            _record_marker(root, state, sid, "attest", {"note": note})
+            _record_marker(root, state, sid, "attest", {"note": note or ""})
         else:
-            if not (note or "").strip():
-                raise QmError(f"{sid} is gated by {g} — marking done overrides the check and needs --note TEXT", 2)
-            _record_marker(root, state, sid, "done", {"note": note})
+            _record_marker(root, state, sid, "done", {"note": note or ""})
         d = derive(root, state)
     print(f"done {sid} ({d['status'][sid]['state']}) — {d['banner']}")
     return 0
@@ -997,15 +991,13 @@ def cmd_edit(root: Path, sid: str, title: str | None, note: str | None) -> int:
 
 
 def cmd_cancel(root: Path, sid: str, reason: str | None) -> int:
-    if not (reason or "").strip():
-        raise QmError("cancel requires --reason TEXT", 2)
     with StateLock(root):
         state = load_state(root)
         s = step_by_id(state, sid)
-        s["cancelled"] = {"by": "director", "at": now_iso(), "reason": reason}
-        append_event(root, "cancel", step=sid, reason=reason)
+        s["cancelled"] = {"by": "director", "at": now_iso(), "reason": reason or ""}
+        append_event(root, "cancel", step=sid, reason=reason or "")
         save_state(root, state)
-    print(f"cancelled {sid}: {reason}")
+    print(f"removed {sid}" + (f": {reason}" if reason else ""))
     return 0
 
 

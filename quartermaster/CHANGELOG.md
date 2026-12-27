@@ -1,5 +1,12 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.4 (2026-12-27)
+- Row UX simplified: buttons are **done** / **remove**; once clicked the row freezes showing "done (unsaved)"
+  or "marked remove (unsaved)" with **undo**; no note/reason inputs (notes optional via CLI --note); edit-note
+  removed (undo covers edits); internal "attest" op never shown to the user.
+- CLI relaxations: `qm attest` / `qm done` / `qm cancel` no longer require a note/reason (optional --note /
+  --reason); schema `cancelled.reason` optional. Tests: 18/18.
+
 ## Unreleased — v0.1.3 (2026-12-27)
 - Optional steps: `qm optional <step> on|off` sets `optional: true` on a step (schema updated). Optional
   steps are excluded from phase progress denominators, never block later phases or needs, keep an "optional"
