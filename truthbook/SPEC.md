@@ -85,6 +85,20 @@ After the script is approved, a **breakdown pass** turns prose into structured p
   what changed) — approved together, then QM expands and ARK placeholders are created. No silent plan growth;
   further passes as the project moves (new scene → new batch).
 
+## 6b. Aesthetic rules & the director's interface (intent, not prompts)
+
+The book is where the **production meeting happens once**: the look and continuity rules every scene inherits
+— palette, lighting style, lens/framing language, camera grammar, aspect/format, texture/grain, era
+aesthetics, composition do/don'ts, recurring motifs, banned looks. The cinematographer's, wardrobe's and
+colourist's decisions are recorded as rules, so nobody has to repeat them per shot.
+
+The director **never writes a generative prompt**. The director speaks in story and intent: scene
+descriptions, "warmer, wider, more handheld", "hold on her face", dailies notes. The crew (Hermes) turns
+intent into prompts: picks model, recipe, lens/framing, pose and negatives from the book and the model
+profile. A request that conflicts with the look is answered with a proposed amendment (canon/rule proposal)
+or a labelled exception on that shot — not a silent drift. Scene-to-scene consistency is therefore by
+construction: same book, same rules, every shot.
+
 ## 7. Out of scope / boundaries
 
 - No file naming/hygiene rules (ARK owns them).
