@@ -673,10 +673,12 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
     out.append(f"<title>QM — {name}</title><style>")
     out.append(QM_CSS.replace("__PCT__", str(pct)))
     out.append("""
-    input.note{font:inherit;font-size:11.5px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);width:150px}
+    input.note{font:inherit;font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--grey);background:var(--bg);color:var(--ink);width:210px}
+    input.note::placeholder{color:var(--mut);opacity:1}
+    input.need{border-color:var(--red);box-shadow:0 0 0 2px var(--red-bg)}
     input.note:focus{outline:none;border-color:var(--purple)}
     .pend{font-size:10.5px;color:var(--amber);border:1px solid var(--amber);border-radius:999px;padding:1px 6px}
-    #draftbar{position:sticky;top:0;z-index:5;display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin:8px 0 10px;border-radius:12px;border:1px solid var(--purple);background:var(--card-bg);font-size:12.5px}
+    #draftbar{position:sticky;top:0;z-index:5;display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;margin:8px 0 10px;border-radius:12px;border:1px solid var(--purple);background:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.22);font-size:12.5px}
     #draftbar.on{display:flex}
     #draftmsg{font-size:11.5px;color:var(--mut);margin-left:auto}
     button.save{color:var(--green);font-weight:600}
@@ -804,7 +806,12 @@ function say(msg){ document.getElementById('draftmsg').textContent = msg; draftb
 function draft(op, sid, prefix){
   const el = document.getElementById(prefix + 'note-' + sid) || document.getElementById('note-' + sid);
   const val = el ? el.value.trim() : '';
-  if (op !== 'reopen' && !val){ say('A note/reason is required for ' + op + ' on ' + sid + '.'); return; }
+  if (op !== 'reopen' && !val){
+    if (el){ el.classList.add('need'); el.focus(); el.scrollIntoView({block:'center'}); }
+    say('Type a note/reason in the box next to "' + sid + '" first, then press the button again.');
+    return;
+  }
+  if (el) el.classList.remove('need');
   let rec;
   if (op === 'cancel') rec = {op:'cancel', id:sid, reason:val};
   else if (op === 'edit') rec = {op:'edit', id:sid, note:val};
