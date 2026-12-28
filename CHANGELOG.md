@@ -1,5 +1,14 @@
 # Studio changelog
 
+## 2026-12-28 — Sign-off v0.8; review loop closed
+
+- Director accepted `75a5b3d` (PRODUCTION-SPEC v0.8, 158 tests). Greybeard loop closed after round 7;
+  round 8 was stopped mid-run. Remaining items are backlog, not blockers.
+- Process failure recorded in `docs/reviews/2026-12-27-signoff.md`: rounds were chained past the agreed
+  pause-after-each-round and beyond the intended-path sufficiency point; the director states he feels
+  betrayed by the unbudgeted reserve-model spend/time. Future review rounds require one explicit go each,
+  pause after every round, and stop once the stated pass criterion is met.
+
 ## 2026-12-28 — PRODUCTION-SPEC v0.8 (greybeard round 7 fixes)
 
 - Round-7 blocker fixed + minor; memo `docs/reviews/2026-12-27-production-spec-round7.md`,
