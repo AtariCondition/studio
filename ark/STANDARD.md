@@ -621,9 +621,11 @@ defines naming or production layout; this document is the studio's codification.
   --step <step> --product <product> [--level L1|L2] [--json]` — reference publisher implementing
   the §9 protocol: OS advisory locks on persistent guard files (`publish/<step>/<product>/.lock`
   then `registries/.lock`), version allocation from existing `vNNN` dirs + `.burned`, staging
-  copy → one no-replace rename, validate, and on new errors burn-then-remove with exit 1.
+  copy finalised to the allocated version (manifest + every payload filename, primary or role-suffixed),
+  validation of the exact committed shape on a shadow project before the real tree exposes `vNNN`,
+  then one no-replace rename commit; on new errors burn the number + remove staging, exit 1.
   Exit 0 published, 1 rolled back, 2 usage, 3 lock busy.
-- `examples/test_publish.py` — 5 publisher tests (valid publish → v002, lock guard files stay
+- `examples/test_publish.py` — 8 publisher tests (valid publish → v002, lock guard files stay
   permitted and project validates L2, invalid candidate rolled back + number burned, burned
   number never reused → v004, held lineage lock → exit 3).
 - `verify_delivery.py <delivery_dir>` — studio recipient checker (validates `delivery.json`

@@ -120,6 +120,29 @@ def main() -> int:
                and all((v5 / p["path"]).is_file() for p in mf5["payloads"]))
     case("republish finalises stale _vNNN payload filename to allocated version", ok7, r6.stdout + r6.stderr)
 
+    # primary + role-suffixed preview: republish an untouched copy; BOTH payload names must finalise to v002
+    still_dir = root / "sequences/sq010/shots/sh0020/publish/visual/first-frame"
+    st6 = tmp / "stage-preview"
+    shutil.copytree(still_dir / "v001", st6)
+    mf6 = json.loads((st6 / "manifest.json").read_text())
+    prim = next(p for p in mf6["payloads"] if p["role"] == "primary")
+    prev_name = prim["path"].replace("_v001.", "_v001_preview.")
+    shutil.copy2(st6 / prim["path"], st6 / prev_name)
+    prev = dict(prim, path=prev_name, role="preview")
+    mf6["payloads"].append(prev)
+    (st6 / "manifest.json").write_text(json.dumps(mf6, indent=2) + "\n")
+    r7 = run(str(root), str(st6), "--scope", "shot", "--sequence", "sq010", "--shot", "sh0020",
+             "--step", "visual", "--product", "first-frame", "--json")
+    v2s = still_dir / "v002"
+    ok8 = False
+    if r7.returncode == 0 and (v2s / "manifest.json").is_file():
+        m2 = json.loads((v2s / "manifest.json").read_text())
+        paths2 = [p["path"] for p in m2["payloads"]]
+        ok8 = (len(paths2) == 2 and all("_v002" in p and "_v001" not in p for p in paths2)
+               and all((v2s / p).is_file() for p in paths2)
+               and any("_v002_preview." in p for p in paths2))
+    case("primary + preview republish finalises both payload names", ok8, r7.stdout + r7.stderr)
+
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed")

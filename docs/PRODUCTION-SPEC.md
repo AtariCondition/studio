@@ -1,4 +1,4 @@
-# Production Studio — full production spec (v0.6)
+# Production Studio — full production spec (v0.7)
 
 Working document for the cloneable per-project production spec and the studio method it runs on.
 Normative detail lives in the component specs; this document ties them into one coherent whole for a new
@@ -10,7 +10,8 @@ production, and for an agent running it with Hermes.
   `docs/reviews/2026-12-27-production-spec-round2.md`, `docs/reviews/2026-12-27-round3-annotations.md`,
   `docs/reviews/2026-12-27-round3-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round4.md`,
   `docs/reviews/2026-12-27-round4-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round5.md`,
-  `docs/reviews/2026-12-27-round5-fix-notes.md`, and the round-2 fix notes
+  `docs/reviews/2026-12-27-round5-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round6.md`,
+  `docs/reviews/2026-12-27-round6-fix-notes.md`, and the round-2 fix notes
   `docs/reviews/2026-12-27-round2-fix-notes.md` (what changed, decisions, probes to rerun).
 - Conventions: RFC 2119 style — **MUST / MUST NOT / SHOULD / MAY**.
 

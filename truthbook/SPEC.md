@@ -165,7 +165,7 @@ After the script is approved, a **breakdown pass** turns prose into structured p
   project's current revision at that moment (a stale batch cannot be proposed or approved).
 - **ARK materialization & validation:** the crew creates `assets/<id>/asset.json` + `asset.md` placeholders
   and the shot records (`sequences/sqNNN/shots/shNNNN/shot.json`) for the batch, reconciles
-  `breakdown.json` scene/beat/shot membership both ways, and runs `ark/validate.py --level L1` before
+  `breakdown.json` scene/beat/shot membership both ways, and runs `python3 ark/validate.py <project> --level L1` before
   relying on the board for asset/shot work. QM expansion is add-only reconciliation: it adds missing steps
   and merges missing `needs`; it never deletes, and a batch targeting an older script revision is refused.
 

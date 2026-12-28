@@ -1,5 +1,11 @@
 # Changelog — ARK (kernel)
 
+## 2026-12-28 — reference publisher round-6 fix
+- Payload filename finalisation matches `_vNNN` followed by `.` OR `_` (role suffixes like
+  `…_vNNN_preview.png`, `…_vNNN_frames.json`); manifest paths follow. Test 8/8 (primary + preview
+  republish without caller renaming).
+- STANDARD §16 + publisher docstring describe validate-before-expose accurately.
+
 ## 2026-12-28 — reference publisher round-5 fixes
 - Staged package finalisation: manifests stamped to allocated version AND payload filenames carrying an old
   `_vNNN` token renamed to `_v<allocated>` (payload paths updated; collision refused).

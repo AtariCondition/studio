@@ -1,5 +1,16 @@
 # Studio changelog
 
+## 2026-12-28 — PRODUCTION-SPEC v0.7 (greybeard round 6 fixes)
+
+- Round-6 blocker fixed + minors; memo `docs/reviews/2026-12-27-production-spec-round6.md`,
+  notes `docs/reviews/2026-12-27-round6-fix-notes.md`.
+  - ARK publisher finalisation regex now handles role-suffixed payload names (`…_vNNN_preview.ext`,
+    `…_vNNN_frames.json`), not only extension-adjacent tokens; published primary+preview package keeps
+    both names/manifest paths aligned on republish. Publisher test 8/8 (added primary+preview republish).
+  - ARK STANDARD §16 + publisher docstring updated to validate-before-expose wording.
+  - TRUTHBOOK SPEC materialization example now `python3 ark/validate.py <project> --level L1`.
+- Tests: QM 26, TRUTHBOOK 31, ARK 84+8, scaffold 7 (156 total).
+
 ## 2026-12-28 — PRODUCTION-SPEC v0.6 (greybeard round 5 fixes)
 
 - Two round-5 blockers fixed + minor; memo `docs/reviews/2026-12-27-production-spec-round5.md`,

@@ -13,10 +13,11 @@ maintained OUTSIDE publish/ and deliverables/ (e.g. a scratch folder or work/). 
 the lineage lock + shared registry lock:
   1. allocates the next version (max of existing vNNN dirs and the product's .burned ledger),
   2. copies the staging dir to publish/<step>/<product>/.staging-publish-<id>, stamps
-     manifest.version = vNNN, atomically renames it into place (no-replace),
-  3. runs the validator; if the publish introduced NEW errors it removes the version,
-     appends it to .burned (atomic, burn-before-remove ordering made safe by remove-then-validate
-     being rolled back to a burned number) and exits 1.
+     manifest.version = vNNN and renames every payload filename carrying an old _vNNN token (primary or
+     role-suffixed) to the allocated version,
+  3. validates the exact committed shape on a shadow copy of the project (the real tree never exposes
+     vNNN while validating); if the candidate introduced NEW errors it burns the number and removes
+     staging, exit 1; otherwise commits the validated package with one atomic no-replace rename.
 
 Locks use OS advisory whole-file locks (POSIX flock) on persistent guard files
 `publish/<step>/<product>/.lock` and `registries/.lock` (guard files are never deleted; the
@@ -135,7 +136,8 @@ def finalize_staged_package(tmpdir: Path, version: str) -> None:
         old = tmpdir / rel
         if not old.is_file():
             continue  # validator will report the missing payload
-        new_name = re.sub(r"_v\d{3}(?=\.[^.]+$)", f"_{version}", old.name)
+        # version token may be followed by the extension (primary) or a role suffix (_preview_, _frames.json)
+        new_name = re.sub(r"_v\d{3}(?=[._])", f"_{version}", old.name)
         if new_name != old.name:
             new_path = old.with_name(new_name)
             if new_path.exists():

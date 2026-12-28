@@ -1,9 +1,10 @@
 # Changelog — TRUTHBOOK
 
-## v0.1.4 — 2026-12-28 (spec round-4 fresh-operator fixes)
+## v0.1.4 — 2026-12-28 (spec round-4 fresh-operator fixes + round-6 doc fix)
 - `tb --json compile` provenance now returns `output`, `lint_ok`, `lint_errors` (spec contract), keeping
   the nested `lint` object; tests cover the JSON fields.
-- Docs: staging/publish path and quickstart aligned (README, PRODUCTION-SPEC v0.5).
+- Docs: staging/publish path and quickstart aligned (README, PRODUCTION-SPEC v0.7); materialization
+  validate example includes `<project>` (round-6 minor).
 - Tests: 31/31.
 
 ## v0.1.3 — 2026-12-28 (spec round-3 fixes)
