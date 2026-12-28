@@ -143,6 +143,88 @@ def main() -> int:
                and any("_v002_preview." in p for p in paths2))
     case("primary + preview republish finalises both payload names", ok8, r7.stdout + r7.stderr)
 
+    # frameset republish: untouched v001 copy → frames + embedded frames.json paths finalise together;
+    # the changed frames-manifest hash needs a NEW verdict (old approval is not carried forward)
+    import importlib.util
+    spec_p = importlib.util.spec_from_file_location("spms_publish_mod", str(PUB))
+    pub_mod = importlib.util.module_from_spec(spec_p)
+    spec_p.loader.exec_module(pub_mod)
+    pj = json.loads((root / "project.json").read_text())
+    if "frames" not in pj["products"]["visual"]:
+        pj["products"]["visual"].append("frames")
+        (root / "project.json").write_text(json.dumps(pj, indent=2))
+    fdir = root / "sequences/sq010/shots/sh0020/publish/visual/frames/v001"
+    fdir.mkdir(parents=True)
+    src_png = (root / "sequences/sq010/shots/sh0020/publish/visual/first-frame/v001/"
+               "sq010_sh0020_visual_first-frame_v001.png").read_bytes()
+    fentries = []
+    for i in range(2):
+        fp = fdir / f"sq010_sh0020_visual_frames_v001.{i:06d}.png"
+        fp.write_bytes(src_png)
+        import hashlib as _hl
+        fentries.append({"path": fp.name, "sha256": _hl.sha256(src_png).hexdigest(), "bytes": len(src_png)})
+    fm = fdir / "sq010_sh0020_visual_frames_v001_frames.json"
+    fm.write_text(json.dumps({"frames": fentries}, indent=2) + "\n")
+    import hashlib as _hl
+    fsha = _hl.sha256(fm.read_bytes()).hexdigest()
+    vp = root / "registries/verdicts.json"
+    vdoc = json.loads(vp.read_text())
+    vdoc["entries"][fsha] = {"verdict": "approved", "at": "2026-12-27T03:00:00Z", "path": str(fm.relative_to(root))}
+    vp.write_text(json.dumps(vdoc, indent=2))
+    fman = {
+        "schema_version": "1.0", "project_id": "example-project", "scope": "shot", "sequence_id": "sq010",
+        "shot_id": "sh0020", "step": "visual", "product": "frames", "version": "v001",
+        "created": "2026-12-27T03:00:00Z",
+        "payloads": [{"path": fm.name, "role": "primary", "sha256": fsha, "bytes": fm.stat().st_size,
+                      "mime": "application/json", "media": {"kind": "frameset", "frames": 2}}],
+        "dependencies": [],
+        "provenance": {"script_revision": "v001", "imported": {"origin": "manual test", "origin_version": "1",
+                                                               "sha256": fsha, "rights": "owned"}},
+        "approval": {"status": "approved", "registry": "registries/verdicts.json", "primary_sha256": fsha},
+    }
+    (fdir / "manifest.json").write_text(json.dumps(fman, indent=2) + "\n")
+    st7 = tmp / "stage-frames"
+    shutil.copytree(fdir, st7)
+    r8 = run(str(root), str(st7), "--scope", "shot", "--sequence", "sq010", "--shot", "sh0020",
+             "--step", "visual", "--product", "frames", "--json")
+    v2f = fdir.parent / "v002"
+    errs8 = ""
+    try:
+        errs8 = " ".join(json.loads(r8.stdout).get("new_errors") or [])
+    except Exception:
+        errs8 = r8.stdout + r8.stderr
+    ok9 = r8.returncode == 1 and not v2f.exists() and ("violates" not in errs8)
+    case("frameset republish finalises inventory and rejects unapproved new primary hash", ok9, r8.stdout + r8.stderr)
+    # pre-approve the exact primary hash that the next allocated version (v003, since v002 burned) will have
+    st8 = tmp / "stage-frames-calc"
+    shutil.copytree(st7, st8)
+    pub_mod.finalize_staged_package(st8, "v003")
+    mcalc = json.loads((st8 / "manifest.json").read_text())
+    fsha3 = mcalc["payloads"][0]["sha256"]
+    vdoc = json.loads(vp.read_text())
+    vdoc["entries"][fsha3] = {"verdict": "approved", "at": "2026-12-27T03:00:00Z"}
+    vp.write_text(json.dumps(vdoc, indent=2))
+    # caller prepares the republish for the new exact primary bytes: import provenance pins the new hash
+    st9 = tmp / "stage-frames-approved"
+    shutil.copytree(st9_src := tmp / "stage-frames", st9)
+    m9 = json.loads((st9 / "manifest.json").read_text())
+    m9["provenance"]["imported"]["sha256"] = fsha3
+    m9["provenance"]["imported"]["origin_version"] = "1"
+    m9["approval"]["primary_sha256"] = fsha3
+    (st9 / "manifest.json").write_text(json.dumps(m9, indent=2) + "\n")
+    r9 = run(str(root), str(st9), "--scope", "shot", "--sequence", "sq010", "--shot", "sh0020",
+             "--step", "visual", "--product", "frames", "--json")
+    v3f = fdir.parent / "v003"
+    ok10 = False
+    if r9.returncode == 0 and (v3f / "manifest.json").is_file():
+        m3 = json.loads((v3f / "manifest.json").read_text())
+        fj = json.loads((v3f / m3["payloads"][0]["path"]).read_text())
+        names = [fr["path"] for fr in fj["frames"]]
+        ok10 = (m3["payloads"][0]["sha256"] == fsha3 == m3["approval"]["primary_sha256"]
+                and all("_v003.0000" in n for n in names) and all((v3f / n).is_file() for n in names)
+                and not any("_v001" in p.name for p in v3f.iterdir()))
+    case("frameset republish succeeds once the new primary hash is approved", ok10, r9.stdout + r9.stderr)
+
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed")

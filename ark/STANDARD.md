@@ -181,7 +181,10 @@ frameset   : <stem>_v<NNN>_frames.json                                         (
   and a required `media.frames` integer ≥ 1 equal to the count listed; every frame is a plain
   filename in the package dir matching `<stem>_v<NNN>.<6 digits>.<ext>`; the numbered frame
   files present in the directory MUST equal the listed set. Pinning a frameset = pin the frames
-  manifest hash (role `primary`), which transitively fixes every frame.
+  manifest hash (role `primary`), which transitively fixes every frame. **Republish:** promoting a
+  frameset to a new version re-versions every frame file and the paths embedded in the frames manifest, so
+  the frames manifest bytes (the primary hash) change; the new hash needs its own approved verdict and
+  matching provenance — an old approval/verdict is never carried to a new primary hash.
 - Lowercase ASCII; `_` between fields; `-` inside tokens; `.` only before extension/frame digits;
   extension lowercase (`[a-z0-9]+`). No spaces, `..`, URLs or absolute paths; path < 255 chars;
   payloads live directly in the package/run directory. Duplicate payload paths are errors.
@@ -625,7 +628,7 @@ defines naming or production layout; this document is the studio's codification.
   validation of the exact committed shape on a shadow project before the real tree exposes `vNNN`,
   then one no-replace rename commit; on new errors burn the number + remove staging, exit 1.
   Exit 0 published, 1 rolled back, 2 usage, 3 lock busy.
-- `examples/test_publish.py` — 8 publisher tests (valid publish → v002, lock guard files stay
+- `examples/test_publish.py` — 10 publisher tests (valid publish → v002, lock guard files stay
   permitted and project validates L2, invalid candidate rolled back + number burned, burned
   number never reused → v004, held lineage lock → exit 3).
 - `verify_delivery.py <delivery_dir>` — studio recipient checker (validates `delivery.json`

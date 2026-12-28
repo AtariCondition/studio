@@ -1,5 +1,17 @@
 # Studio changelog
 
+## 2026-12-28 — PRODUCTION-SPEC v0.8 (greybeard round 7 fixes)
+
+- Round-7 blocker fixed + minor; memo `docs/reviews/2026-12-27-production-spec-round7.md`,
+  notes `docs/reviews/2026-12-27-round7-fix-notes.md`.
+  - ARK publisher finalises complete frameset inventory on republish: numbered frame files and embedded
+    `frames[].path` re-versioned with the frames manifest; payload hash/bytes recomputed and historical
+    approval.primary_sha256 pointed at the new hash — verdict never carried over, so a new primary hash
+    must be approved (and provenance re-pinned) before promotion. Publisher 10/10 (two new frameset tests).
+  - STANDARD §6/§9/§16 + publisher docstring document frameset republish hash/approval rule.
+  - PRODUCTION-SPEC §10/§12 `starter@0.2` → `starter@0.3`.
+- Tests: QM 26, TRUTHBOOK 31, ARK 84+10, scaffold 7 (158 total).
+
 ## 2026-12-28 — PRODUCTION-SPEC v0.7 (greybeard round 6 fixes)
 
 - Round-6 blocker fixed + minors; memo `docs/reviews/2026-12-27-production-spec-round6.md`,

@@ -1,5 +1,12 @@
 # Changelog — ARK (kernel)
 
+## 2026-12-28 — reference publisher round-7 fix
+- Frameset republish finalises the complete inventory: frame files + embedded `frames[].path` entries
+  re-versioned to the allocated version; frames manifest sha256/bytes recomputed; historical approval
+  pointer updated; verdict for the NEW primary hash still required (never carried over).
+  Tests: 10/10 (frameset republish rejected-until-approved + approved-success).
+- STANDARD §6 documents the frameset republish hash/approval rule.
+
 ## 2026-12-28 — reference publisher round-6 fix
 - Payload filename finalisation matches `_vNNN` followed by `.` OR `_` (role suffixes like
   `…_vNNN_preview.png`, `…_vNNN_frames.json`); manifest paths follow. Test 8/8 (primary + preview

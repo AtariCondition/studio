@@ -14,7 +14,9 @@ the lineage lock + shared registry lock:
   1. allocates the next version (max of existing vNNN dirs and the product's .burned ledger),
   2. copies the staging dir to publish/<step>/<product>/.staging-publish-<id>, stamps
      manifest.version = vNNN and renames every payload filename carrying an old _vNNN token (primary or
-     role-suffixed) to the allocated version,
+     role-suffixed) to the allocated version; for a frameset it also re-versions the numbered frame files
+     and embedded frames[].path entries, recomputing the frames-manifest payload hash (the new primary
+     hash requires its own approval/provenance — never inherited),
   3. validates the exact committed shape on a shadow copy of the project (the real tree never exposes
      vNNN while validating); if the candidate introduced NEW errors it burns the number and removes
      staging, exit 1; otherwise commits the validated package with one atomic no-replace rename.
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -124,11 +127,50 @@ def _link_or_copy(src, dst):
         shutil.copy2(src, dst)
 
 
+def _finalize_frameset(tmpdir: Path, payload: dict, version: str, approval: dict | None) -> None:
+    """Rewrite a frameset's frames manifest paths + numbered frame files to the allocated version.
+
+    The frames manifest is the primary payload, so its bytes/sha change when version-qualified frame paths
+    change. Update the manifest payload hash + historical approval.primary_sha256; the live verdict must be
+    re-approved for the NEW hash (never carried over from the old primary hash) — ARK §9/§16.
+    """
+    jp = tmpdir / payload["path"]
+    if not jp.is_file():
+        return
+    text = jp.read_text(encoding="utf-8")
+    try:
+        doc = json.loads(text)
+    except Exception:
+        return  # validator reports malformed frames manifest
+    for fr in doc.get("frames") or []:
+        if not isinstance(fr, dict) or not isinstance(fr.get("path"), str):
+            continue
+        old_name = fr["path"]
+        old_file = tmpdir / old_name
+        new_name = re.sub(r"_v\d{3}(?=\.\d{6}\.[a-z0-9]+$)", f"_{version}", old_name)
+        if new_name == old_name:
+            continue
+        new_file = tmpdir / new_name
+        if new_file.exists():
+            raise ValueError(f"frame rename collision: {new_name}")
+        if old_file.is_file():
+            old_file.rename(new_file)
+        text = text.replace(old_name, new_name)
+        fr["path"] = new_name
+    new_bytes = text.encode("utf-8")
+    jp.write_bytes(new_bytes)
+    payload["sha256"] = hashlib.sha256(new_bytes).hexdigest()
+    payload["bytes"] = len(new_bytes)
+    if payload.get("role") == "primary" and isinstance(approval, dict):
+        approval["primary_sha256"] = payload["sha256"]
+
+
 def finalize_staged_package(tmpdir: Path, version: str) -> None:
     """Stamp manifest version and rename payload files carrying an old _vNNN token to the allocated version."""
     mp = tmpdir / "manifest.json"
     manifest = json.loads(mp.read_text(encoding="utf-8"))
     manifest["version"] = version
+    approval = manifest.get("approval") if isinstance(manifest.get("approval"), dict) else None
     for p in manifest.get("payloads") or []:
         if not isinstance(p, dict) or not isinstance(p.get("path"), str):
             continue
@@ -144,6 +186,8 @@ def finalize_staged_package(tmpdir: Path, version: str) -> None:
                 raise ValueError(f"payload rename collision: {new_name}")
             old.rename(new_path)
             p["path"] = str(Path(rel).with_name(new_name)).replace("\\", "/")
+        if isinstance(p.get("media"), dict) and p["media"].get("kind") == "frameset":
+            _finalize_frameset(tmpdir, p, version, approval)
     mp.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 

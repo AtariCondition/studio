@@ -1,4 +1,4 @@
-# Production Studio — full production spec (v0.7)
+# Production Studio — full production spec (v0.8)
 
 Working document for the cloneable per-project production spec and the studio method it runs on.
 Normative detail lives in the component specs; this document ties them into one coherent whole for a new
@@ -11,7 +11,8 @@ production, and for an agent running it with Hermes.
   `docs/reviews/2026-12-27-round3-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round4.md`,
   `docs/reviews/2026-12-27-round4-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round5.md`,
   `docs/reviews/2026-12-27-round5-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round6.md`,
-  `docs/reviews/2026-12-27-round6-fix-notes.md`, and the round-2 fix notes
+  `docs/reviews/2026-12-27-round6-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round7.md`,
+  `docs/reviews/2026-12-27-round7-fix-notes.md`, and the round-2 fix notes
   `docs/reviews/2026-12-27-round2-fix-notes.md` (what changed, decisions, probes to rerun).
 - Conventions: RFC 2119 style — **MUST / MUST NOT / SHOULD / MAY**.
 
@@ -519,7 +520,7 @@ Earlier scratch run (2026-12-27, template `starter@0.1`): `ark/examples/example-
 `scale-megan` (canon v5), breakdown batch `p-0007` (assets `chr-jill`, `chr-megan`, `loc-megans-house`;
 scene `sc001`/`sq001/sh0001`) approved → QM 19 → 36 steps; motion + visual prompts compiled with
 provenance; doctors healthy; ARK L1 clean. This was an **integration smoke test**, not a fresh production
-taken through handoff: template `starter@0.2` now gates development on TRUTHBOOK soul/canon/breakdown and
+taken through handoff: template `starter@0.3` now gates development on TRUTHBOOK soul/canon/breakdown and
 the fixture's ARK-done steps are locked until prerequisites resolve. Artifacts under
 `/opt/data/cache/scratch/tb-demo-project`.
 
@@ -540,7 +541,7 @@ the fixture's ARK-done steps are locked until prerequisites resolve. Artifacts u
 
 ## 12. Evolution rules
 
-- Template changes: versioned (`starter@0.2`); required/optional decided from TRUTHBOOK + first project
+- Template changes: versioned (`starter@0.3`); required/optional decided from TRUTHBOOK + first project
   (issue #6); boards record template version.
 - Schema changes: additive = minor; breaking = new `schema_version` + migration + test.
 - House pack: version bump on rule/profile/recipe change; projects re-pin deliberately; old outputs stay
