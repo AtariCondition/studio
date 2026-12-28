@@ -85,13 +85,33 @@ def tb_dir(root: Path) -> Path:
 
 
 def house_dir(root: Path) -> Path:
-    """The project's pinned house pack. A truthbook without its pin is an error (no silent fallback)."""
+    """The project's pinned house pack, verified against meta before use (no silent fallback)."""
     pinned = tb_dir(root) / "_house"
     if pinned.is_dir():
+        meta_p = tb_dir(root) / META_FILE
+        if meta_p.is_file():
+            try:
+                meta = json.loads(meta_p.read_text(encoding="utf-8"))
+            except Exception:
+                meta = {}
+            pin_meta = meta.get("house") or {}
+            hm = {}
+            if (pinned / "house.json").is_file():
+                try:
+                    hm = json.loads((pinned / "house.json").read_text(encoding="utf-8"))
+                except Exception:
+                    hm = {}
+            if not pin_meta.get("sha256"):
+                raise TbError("house pin has no recorded sha256 — re-pin deliberately with `tb pin --upgrade`")
+            if pin_meta.get("sha256") != house_hash(pinned):
+                raise TbError("house pin content does not match its recorded sha256 (truthbook/_house modified) "
+                              "— restore with `tb pin --upgrade`")
+            if pin_meta.get("version") != hm.get("version") or pin_meta.get("id") != hm.get("id"):
+                raise TbError("house pin metadata does not match the pinned pack — re-pin with `tb pin --upgrade`")
         return pinned
     if tb_dir(root).is_dir():
         raise TbError("project truthbook has no pinned house pack (truthbook/_house missing) — "
-                      "restore it with `tb pin --upgrade`")
+                      "restore with `tb pin --upgrade`")
     return HOUSE_SRC
 
 
@@ -267,7 +287,11 @@ def cmd_init(root: Path) -> int:
         (tb / sub).mkdir(exist_ok=True)
     # pin a copy of the house pack so the project is self-contained; an existing pin is immutable
     dst = tb / "_house"
+    meta_exists = (tb / META_FILE).is_file()
     pinned_now = False
+    if meta_exists and not dst.exists():
+        raise TbError("truthbook pin missing (truthbook/_house) — refusing to recreate it silently; "
+                      "restore deliberately with `tb pin --upgrade`")
     if not dst.exists():
         shutil.copytree(HOUSE_SRC, dst)
         pinned_now = True
@@ -318,13 +342,26 @@ def cmd_pin(root: Path, upgrade: bool) -> int:
     dst = tb_dir(root) / "_house"
     if upgrade:
         if dst.exists():
-            shutil.rmtree(dst)
-        shutil.copytree(HOUSE_SRC, dst)
+            old_hm = {}
+            try:
+                old_hm = json.loads((dst / "house.json").read_text(encoding="utf-8"))
+            except Exception:
+                pass
+            old_sha = house_hash(dst)
+            arch = tb_dir(root) / "_house_archive" / f"{old_hm.get('id', 'house')}-{old_hm.get('version', '0')}-{old_sha[:8]}"
+            arch.parent.mkdir(parents=True, exist_ok=True)
+            if arch.exists():
+                shutil.rmtree(arch)
+            shutil.move(str(dst), str(arch))
+            shutil.copytree(HOUSE_SRC, dst)
+        else:
+            shutil.copytree(HOUSE_SRC, dst)
         hm = json.loads((dst / "house.json").read_text(encoding="utf-8"))
         addr = {"id": hm.get("id", "house"), "version": hm.get("version", "0"), "sha256": house_hash(dst)}
         meta["house"] = {**(meta.get("house") or {}), **addr, "upgraded_at": now_iso()}
         save_meta(root, meta)
-        append_event(root, "pin", action="upgrade", house=addr["version"], sha256=addr["sha256"])
+        append_event(root, "pin", action="upgrade", house=addr["version"], sha256=addr["sha256"],
+                     archived=(arch.name if dst.exists() and 'arch' in locals() else None))
         print(f"house pin upgraded: {addr['id']}@{addr['version']}")
         return 0
     if not dst.is_dir():
@@ -580,6 +617,27 @@ def _write_and_apply_batch(root: Path, pid: str, batch: dict, out: Path, msg: st
     return msg + " · QM expand FAILED (retry with `tb apply " + pid + "`): " + err, False, "failed"
 
 
+def cmd_retract(root: Path, pid: str, note: str | None) -> int:
+    """Retract an approved breakdown batch (the TRUTHBOOK-side undo for truthbook-approved gates)."""
+    path, doc = load_proposal(root, pid)
+    if doc.get("kind") != "breakdown" or doc.get("status") != "approved":
+        raise TbError(f"proposal {pid} is not an approved breakdown batch")
+    at = now_iso()
+    doc["status"] = "retracted"
+    doc["retracted_at"] = at
+    doc["retracted_by"] = "director"
+    doc["retract_note"] = (note or "").strip()
+    out = tb_dir(root) / "breakdowns" / f"{pid}.yml"
+    if out.is_file():
+        batch = load_yaml(out)
+        batch["retracted_at"] = at
+        dump_yaml(out, batch)
+    dump_yaml(path, doc)
+    append_event(root, "retract", id=pid, note=doc["retract_note"])
+    print(f"retracted {pid}: breakdown batch {pid} no longer satisfies truthbook-approved gates")
+    return 0
+
+
 def cmd_apply(root: Path, pid: str) -> int:
     """Retry applying an approved breakdown batch to QM (explicit, retryable)."""
     load_meta(root)
@@ -610,6 +668,14 @@ def cmd_approve(root: Path, pid: str, note: str | None) -> int:
     note = (note or "").strip()
     kind = doc.get("kind")
     payload = doc.get("payload")
+    if kind not in ("soul", "fact", "rule", "breakdown"):
+        raise TbError(f"proposal {pid}: unknown kind {kind}")
+    # record the approval FIRST so linked tools (qm expand reads the proposal) see status=approved
+    doc["status"] = "approved"
+    doc["approved_at"] = at
+    doc["approved_by"] = "director"
+    doc["note"] = note
+    dump_yaml(path, doc)
     apply_status = None
     apply_ok = True
     if kind == "soul":
@@ -618,17 +684,11 @@ def cmd_approve(root: Path, pid: str, note: str | None) -> int:
         msg = _apply_fact(root, meta, pid, payload, note, at)
     elif kind == "rule":
         msg = _apply_rule(root, meta, pid, payload, note, at)
-    elif kind == "breakdown":
-        msg, apply_ok, apply_status = _apply_breakdown(root, meta, pid, payload, note, at)
     else:
-        raise TbError(f"proposal {pid}: unknown kind {kind}")
-    doc["status"] = "approved"
-    doc["approved_at"] = at
-    doc["approved_by"] = "director"
-    doc["note"] = note
+        msg, apply_ok, apply_status = _apply_breakdown(root, meta, pid, payload, note, at)
     if apply_status:
         doc["apply_status"] = apply_status
-    dump_yaml(path, doc)
+        dump_yaml(path, doc)
     save_meta(root, meta)
     append_event(root, "approve", id=pid, kind=kind, note=note)
     if not apply_ok:
@@ -813,7 +873,8 @@ def _norm_rules(doc_or_list) -> list[dict]:
     return [r for r in rules if isinstance(r, dict)]
 
 
-def applicable_rules(rules: list[dict], step: str) -> list[dict]:
+def applicable_rules(rules: list[dict], step: str, profile_id: str | None = None,
+                     output: str | None = None) -> list[dict]:
     out = []
     for r in rules:
         scope = r.get("scope") or {}
@@ -822,13 +883,16 @@ def applicable_rules(rules: list[dict], step: str) -> list[dict]:
             out.append(r)
         elif kind == "step" and step in (scope.get("steps") or []):
             out.append(r)
-        elif kind == "model" and scope.get("models"):
+        elif kind == "model" and profile_id and profile_id in (scope.get("models") or []):
+            out.append(r)
+        elif kind == "media" and output and output in (scope.get("outputs") or []):
             out.append(r)
     return out
 
 
-def rules_for_step(root: Path, step: str) -> list[dict]:
-    """House rules + project overrides (project rule with the same id REPLACES the house rule)."""
+def rules_for_step(root: Path, step: str, profile_id: str | None = None,
+                   output: str | None = None) -> list[dict]:
+    """House rules + project overrides (same id replaces), filtered by step + selected profile + output media."""
     house = _norm_rules(load_yaml(house_dir(root) / "rules.yml", default={}))
     proj = _norm_rules(load_rules(root))
     merged: dict[str, dict] = {}
@@ -838,7 +902,11 @@ def rules_for_step(root: Path, step: str) -> list[dict]:
         if rid not in merged:
             order.append(rid)
         merged[rid] = r
-    return applicable_rules([merged[i] for i in order], step)
+    return applicable_rules([merged[i] for i in order], step, profile_id, output)
+
+
+def _default_output(step: str) -> str:
+    return "clip" if step == "motion" else "still"
 
 
 def load_profile(root: Path, profile_id: str) -> dict:
@@ -868,6 +936,8 @@ def pick_recipe(root: Path, step: str, profile_id: str | None, recipe_id: str | 
             if r.get("id") == recipe_id:
                 if step not in (r.get("steps") or []):
                     raise TbError(f"recipe '{recipe_id}' does not serve step '{step}' (serves {r.get('steps')})")
+                if output and r.get("output") != output:
+                    raise TbError(f"recipe '{recipe_id}' outputs '{r.get('output')}', conflicts with --output {output!r}")
                 if profile_id and r.get("model") != profile_id:
                     raise TbError(f"recipe '{recipe_id}' uses profile '{r.get('model')}', not '{profile_id}'")
                 return r, str(r.get("model"))
@@ -903,9 +973,10 @@ def _body_without_negatives(prompt: str) -> str:
 
 
 def lint_prompt(root: Path, step: str, prompt: str, profile_id: str | None,
-                ctx: str = "") -> tuple[list[str], list[str], dict | None]:
+                ctx: str = "", output: str | None = None) -> tuple[list[str], list[str], dict | None]:
     step = normalize_step(step)
-    rules = rules_for_step(root, step)
+    out = output or _default_output(step)
+    rules = rules_for_step(root, step, profile_id, out)
     canon = load_canon(root)
     profile = load_profile(root, profile_id) if profile_id else None
     body = _body_without_negatives(prompt)
@@ -1029,8 +1100,14 @@ def _brief_slots(root: Path, step: str, asset: str | None, shot: str | None, bri
             raise TbError(f"shot not found in ARK: {shot}")
         doc = json.loads(sp.read_text(encoding="utf-8"))
         slots.setdefault("subject", doc.get("title") or shot)
-        if doc.get("brief"):
-            slots.setdefault("setting", doc["brief"])
+        brief_val = doc.get("brief")
+        if isinstance(brief_val, dict) and brief_val.get("md"):
+            md_path = sp.parent / str(brief_val["md"])
+            if not md_path.is_file():
+                raise TbError(f"shot brief markdown missing: {md_path}")
+            brief_val = md_path.read_text(encoding="utf-8").strip()
+        if brief_val:
+            slots.setdefault("setting", str(brief_val))
         ctx = f"shot:{shot}"
     return slots, ctx
 
@@ -1078,8 +1155,9 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
     prompt = re.sub(r"\s+", " ", prompt).strip()
     prompt = re.sub(r"\.\s*\.", ".", prompt)
     prompt = prompt.replace(" .", "").strip()
-    errors, warnings, _ = lint_prompt(root, step_key, prompt, profile_id, ctx)
-    used_rules = [r.get("id") for r in rules_for_step(root, step_key)]
+    out_media = recipe.get("output") or _default_output(step_key)
+    errors, warnings, _ = lint_prompt(root, step_key, prompt, profile_id, ctx, out_media)
+    used_rules = [r.get("id") for r in rules_for_step(root, step_key, profile_id, out_media)]
     rule_ver = f"{(meta.get('house') or {}).get('id')}@{(meta.get('house') or {}).get('version')}"
     prof_ver = f"{profile_id}@{profile.get('version', '0.1.0')}"
     rec_ver = f"{recipe.get('id')}@{recipe.get('version', '0.1.0')}"
@@ -1092,7 +1170,8 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
         "lint": {"errors": errors, "warnings": warnings},
     }
     append_event(root, "compile", step=step_key, profile=prof_ver, recipe=rec_ver, house=rule_ver,
-                 canon=can_ver, project_rules=rules_rev, rules=used_rules, context=ctx, lint_ok=not errors)
+                 canon=can_ver, project_rules=rules_rev, rules=used_rules, context=ctx,
+                 output=out_media, lint_ok=not errors, lint_errors=errors)
     if as_json:
         print(json.dumps({"prompt": prompt, "provenance": prov}, indent=2))
     else:
@@ -1109,10 +1188,10 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
 
 
 def cmd_lint(root: Path, step: str, prompt: str, model: str | None, as_json: bool,
-             asset: str | None = None, shot: str | None = None) -> int:
+             asset: str | None = None, shot: str | None = None, output: str | None = None) -> int:
     load_meta(root)
     ctx = f"asset:{asset}" if asset else (f"shot:{shot}" if shot else "")
-    errors, warnings, _ = lint_prompt(root, step, prompt, model, ctx)
+    errors, warnings, _ = lint_prompt(root, step, prompt, model, ctx, output)
     if as_json:
         print(json.dumps({"ok": not errors, "errors": errors, "warnings": warnings}, indent=2))
     else:
@@ -1137,6 +1216,8 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--upgrade", action="store_true")
     pa = sub.add_parser("apply", help="retry applying an approved breakdown batch to QM")
     pa.add_argument("pid")
+    pr = sub.add_parser("retract", help="retract an approved breakdown batch (TRUTHBOOK-side undo)")
+    pr.add_argument("pid"); pr.add_argument("--note")
     p = sub.add_parser("intake", help="write/read intake files (kickoff, questionnaire, answers)")
     p.add_argument("--kickoff"); p.add_argument("--questionnaire"); p.add_argument("--answers")
 
@@ -1170,6 +1251,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--prompt", required=True)
     p.add_argument("--model")
     p.add_argument("--asset"); p.add_argument("--shot")
+    p.add_argument("--output", help="media filter for media-scoped rules: still | clip (default inferred)")
     p.add_argument("--json", dest="json_sub", action="store_true")
 
     p = sub.add_parser("log", help="append-only event log")
@@ -1190,6 +1272,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_pin(root, args.upgrade)
         if args.cmd == "apply":
             return cmd_apply(root, args.pid)
+        if args.cmd == "retract":
+            return cmd_retract(root, args.pid, args.note)
         if args.cmd == "intake":
             return cmd_intake(root, args.kickoff, args.questionnaire, args.answers)
         if args.cmd == "propose":
@@ -1206,7 +1290,7 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_compile(root, args.step, args.model, args.asset, args.shot, args.brief, args.slot, as_json,
                                args.recipe, args.output)
         if args.cmd == "lint":
-            return cmd_lint(root, args.step, args.prompt, args.model, as_json, args.asset, args.shot)
+            return cmd_lint(root, args.step, args.prompt, args.model, as_json, args.asset, args.shot, args.output)
         if args.cmd == "log":
             return cmd_log(root, as_json)
         if args.cmd == "doctor":

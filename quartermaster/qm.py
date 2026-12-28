@@ -50,7 +50,7 @@ STATE_FILE = "qm.json"
 EVENTS_FILE = "qm.events.jsonl"
 BOARD_FILE = "board.html"
 STATE_SCHEMA = "1.0"
-TEMPLATE = {"id": "starter", "version": "0.2"}
+TEMPLATE = {"id": "starter", "version": "0.3"}
 
 PHASES = [
     ("development", "Development"),
@@ -104,7 +104,7 @@ def qm_paths(root: Path) -> tuple[Path, Path, Path, Path]:
 # --------------------------------------------------------------------------- discovery helpers
 
 def discover_entities(root: Path) -> dict:
-    """Read ARK truth (read-only) to know assets, shots, scenes for template projection."""
+    """Read ARK truth (read-only) to know assets, shots, scenes (+scene assets/shots) for projection."""
     assets: list[dict] = []
     adir = root / "assets"
     if adir.is_dir():
@@ -131,12 +131,22 @@ def discover_entities(root: Path) -> dict:
             for sh in sorted(sd.iterdir()):
                 if sh.is_dir() and RE_SHOT.match(sh.name) and (sh / "shot.json").is_file():
                     shots.append({"sequence_id": sq.name, "shot_id": sh.name})
-    scenes: list[str] = []
+    scenes: list[dict] = []
     bj = root / "breakdown.json"
     if bj.is_file():
         try:
             b = json.loads(bj.read_text())
-            scenes = sorted({sc.get("scene_id") for sc in b.get("scenes", []) if isinstance(sc, dict) and sc.get("scene_id")})
+            for sc in b.get("scenes", []):
+                if not isinstance(sc, dict) or not sc.get("scene_id"):
+                    continue
+                req = sc.get("requirements") or {}
+                sc_assets = list(dict.fromkeys(
+                    [x for x in (req.get("cast") or []) + (req.get("props") or []) + (req.get("locations") or [])
+                     if isinstance(x, str)]))
+                sc_shots = [{"sequence_id": x.get("sequence_id"), "shot_id": x.get("shot_id")}
+                            for x in (sc.get("shots") or [])
+                            if isinstance(x, dict) and x.get("sequence_id") and x.get("shot_id")]
+                scenes.append({"scene_id": sc.get("scene_id"), "assets": sc_assets, "shots": sc_shots})
         except Exception:
             pass
     return {"assets": assets, "shots": shots, "scenes": scenes}
@@ -148,10 +158,80 @@ def _step(sid: str, phase: str, title: str, gate: dict, needs: list[str] | None 
     return {"id": sid, "phase": phase, "title": title, "gate": gate, "needs": needs or [], "desc": desc}
 
 
+def _asset_steps(aid: str, typ: str) -> list[dict]:
+    kind_word = {"chr": "character", "prp": "prop", "loc": "location", "fx": "effect"}.get(typ, "asset")
+    pre = f"asset:{aid}"
+    out = [
+        _step(f"{pre}:sheet", "assets", f"{aid} — description sheet", {"kind": "attest"},
+              desc=f"tells reference models what the {kind_word} looks like: look, wardrobe, era, marks, palette"),
+        _step(f"{pre}:design", "assets", f"{aid} — design / reference stills",
+              {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "design"},
+              [f"{pre}:sheet"],
+              desc=f"pre-render look reference for the {kind_word} (stills today; other viz types later)"),
+    ]
+    if typ == "chr":
+        out.append(_step(f"{pre}:voice", "assets", f"{aid} — voice takes",
+                         {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "voice"},
+                         [f"{pre}:sheet"], desc="voice takes used for dialogue and lip-sync"))
+    return out
+
+
+def _shot_steps(sq: str, shid: str, assets_needed: list[str]) -> list[dict]:
+    pre = f"shot:{sq}/{shid}"
+    base = {"scope": "shot", "sequence_id": sq, "shot_id": shid}
+    return [
+        _step(f"{pre}:brief", "shots", f"{shid} — shot brief + beat sheet",
+              {"kind": "shot-brief", **base},
+              desc="shot.json brief (prose or md ref) + beat refs: framing, action, camera, dialogue timings"),
+        _step(f"{pre}:visual", "shots", f"{shid} — prerender visual (keyframes)",
+              {"kind": "ark-approved", **base, "step": "visual"},
+              [f"{pre}:brief"] + list(assets_needed),
+              desc="pre-render visualization that proves the shot before motion (stills today)"),
+        _step(f"{pre}:slate", "shots", f"{shid} — shot audio bed (dialogue/foley or silent room tone, padded)",
+              {"kind": "ark-approved", **base, "step": "sound", "product": "slate"}, [f"{pre}:brief"],
+              desc="audio reference padded to clip length; required for ARK motion draft_pair (silence bed allowed)"),
+        _step(f"{pre}:motion-draft", "shots", f"{shid} — motion draft (cheap candidate)", {"kind": "attest"},
+              [f"{pre}:visual", f"{pre}:slate"],
+              desc="candidate review: approve the draft (bound to still+audio in ARK drafts registry) before final"),
+        _step(f"{pre}:motion-final", "shots", f"{shid} — motion final (baked sound)",
+              {"kind": "ark-approved", **base, "step": "motion", "product": "picture"},
+              [f"{pre}:visual", f"{pre}:slate", f"{pre}:motion-draft"],
+              desc="final animated clip with baked sound — lip-sync when there is dialogue"),
+        _step(f"{pre}:qa", "shots", f"{shid} — post-publish QA (picture + sync + beats)", {"kind": "attest"},
+              [f"{pre}:motion-final"],
+              desc="post-publish QA of the approved motion clip: picture, sync, beats — before stems"),
+        _step(f"{pre}:stems", "shots", f"{shid} — stems extraction (dialogue/foley/ambience)",
+              {"kind": "ark-approved", **base, "step": "sound", "product": "stems"},
+              [f"{pre}:motion-final", f"{pre}:qa"],
+              desc="separate dialogue / foley / ambience stems so sound can be mixed later"),
+    ]
+
+
+def _score_steps(scid: str) -> list[dict]:
+    return [
+        _step(f"scene:{scid}:score-sheet", "finishing", f"{scid} — score cue sheet", {"kind": "attest"},
+              desc="what the score should do per scene and where it enters and leaves"),
+        _step(f"scene:{scid}:score", "finishing", f"{scid} — score render sign-off", {"kind": "attest"},
+              [f"scene:{scid}:score-sheet"],
+              desc="director signs off the original score cue for this scene (v1: track only; not in handoff package)"),
+    ]
+
+
+def _close_steps() -> list[dict]:
+    return [
+        _step("finish:handoff", "finishing", "Handoff package (finals by scene + stems + shot list)",
+              {"kind": "deliverable-verified", "package": "handoff"},
+              desc="designated handoff package with commissioned inventory + valid source pins (editor ready)"),
+        _step("close:archive", "close", "Archive + scratch prune reviewed", {"kind": "attest"},
+              ["finish:handoff"], desc="director confirms archive + scratch prune review are done"),
+        _step("close:validate", "close", "ARK L2 validation clean", {"kind": "ark-validated", "level": "L2"},
+              ["close:archive"], desc="final ARK validation at level L2 — the project is closed"),
+    ]
+
+
 def project_steps(ent: dict) -> list[dict]:
-    """Production task template starter@0.2 projected onto the ARK entities on disk."""
+    """Production task template starter@0.3 projected onto the ARK entities on disk."""
     steps: list[dict] = []
-    # ---- development (kickoff -> book -> brief/canon -> script -> breakdown batch -> roster/plan)
     steps += [
         _step("dev-kickoff", "development", "Kickoff & soul approved",
               {"kind": "truthbook-approved", "what": "soul"},
@@ -163,78 +243,40 @@ def project_steps(ent: dict) -> list[dict]:
               {"kind": "truthbook-approved", "what": "canon", "min_version": 1}, ["dev-kickoff"],
               desc="world canon facts approved: era, palette, scale anchors, bans (TRUTHBOOK)"),
         _step("dev-script", "development", "Script revision locked", {"kind": "attest"}, ["dev-canon"],
-              desc="the script text everything else cites; lock a revision to break down"),
+              desc="the script text everything else cites; attestation records the script revision"),
         _step("dev-breakdown", "development", "Breakdown approved & applied",
               {"kind": "truthbook-approved", "what": "breakdown"}, ["dev-script"],
-              desc="breakdown -> TRUTHBOOK batch approved and applied to QM (assets/scenes/shots)"),
+              desc="breakdown -> TRUTHBOOK batch approved and applied to QM for the current script revision"),
         _step("dev-roster", "development", "Asset + cue roster", {"kind": "attest"}, ["dev-breakdown"],
               desc="every cast member, prop, location and cue the script needs"),
         _step("dev-plan", "development", "Production plan & budget", {"kind": "attest"}, ["dev-roster"],
               desc="schedule, budget and order of work for this production"),
     ]
-    # ---- assets (per asset, per entity type)
     for a in ent["assets"]:
         aid = a["asset_id"]
-        typ = a.get("type", aid.split("-", 1)[0])
-        kind_word = {"chr": "character", "prp": "prop", "loc": "location", "fx": "effect"}.get(typ, "asset")
-        pre = f"asset:{aid}"
-        steps.append(_step(f"{pre}:sheet", "assets", f"{aid} — description sheet", {"kind": "attest"},
-                           desc=f"tells reference models what the {kind_word} looks like: look, wardrobe, era, marks, palette"))
-        steps.append(_step(f"{pre}:design", "assets", f"{aid} — design / reference stills",
-                           {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "design"},
-                           [f"{pre}:sheet"],
-                           desc=f"pre-render look reference for the {kind_word} (stills today; other viz types later)"))
-        if typ == "chr":
-            steps.append(_step(f"{pre}:voice", "assets", f"{aid} — voice takes",
-                               {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "voice"},
-                               [f"{pre}:sheet"], desc="voice takes used for dialogue and lip-sync"))
-    # ---- shots (per shot)
-    for s in ent["shots"]:
-        sq, sh = s["sequence_id"], s["shot_id"]
-        pre = f"shot:{sq}/{sh}"
-        base = {"scope": "shot", "sequence_id": sq, "shot_id": sh}
-        steps += [
-            _step(f"{pre}:brief", "shots", f"{sh} — shot brief + beat sheet",
-                  {"kind": "ark-validated", "level": "L1"},
-                  desc="framing, action, camera move, dialogue and beat timings for the shot"),
-            _step(f"{pre}:visual", "shots", f"{sh} — prerender visual (keyframes)",
-                  {"kind": "ark-approved", **base, "step": "visual"}, [f"{pre}:brief"],
-                  desc="pre-render visualization that proves the shot before motion (stills today)"),
-            _step(f"{pre}:slate", "shots", f"{sh} — shot audio slate (dialogue+foley, padded)",
-                  {"kind": "ark-approved", **base, "step": "sound", "product": "slate"}, [f"{pre}:brief"],
-                  desc="dialogue + foley audio padded to the beat timings; silent shots cancel this step"),
-            _step(f"{pre}:motion-draft", "shots", f"{sh} — motion draft (cheap pass)", {"kind": "attest"},
-                  [f"{pre}:visual"], desc="cheap pass to prove staging and timing; director approves before final"),
-            _step(f"{pre}:motion-final", "shots", f"{sh} — motion final (baked sound)",
-                  {"kind": "ark-approved", **base, "step": "motion", "product": "picture"},
-                  [f"{pre}:visual", f"{pre}:slate", f"{pre}:motion-draft"],
-                  desc="final animated clip with baked sound — lip-sync when there is dialogue"),
-            _step(f"{pre}:qa", "shots", f"{sh} — shot QA (picture + sync + beats)", {"kind": "attest"},
-                  [f"{pre}:motion-final"], desc="check picture, sync and beats before the shot is approved"),
-            _step(f"{pre}:stems", "shots", f"{sh} — stems extraction (dialogue/foley/ambience)",
-                  {"kind": "ark-approved", **base, "step": "sound", "product": "stems"},
-                  [f"{pre}:motion-final", f"{pre}:qa"],
-                  desc="separate dialogue / foley / ambience stems so sound can be mixed later"),
-        ]
-    # ---- finishing (per-scene score sign-off + handoff package)
-    finish_needs: list[str] = []
-    for sc in ent["scenes"]:
-        steps.append(_step(f"scene:{sc}:score-sheet", "finishing", f"{sc} — score cue sheet", {"kind": "attest"},
-                           desc="what the score should do per scene and where it enters and leaves"))
-        steps.append(_step(f"scene:{sc}:score", "finishing", f"{sc} — score render sign-off",
-                           {"kind": "attest"}, [f"scene:{sc}:score-sheet"],
-                           desc="director signs off the original score cue for this scene (separate from shots)"))
-        finish_needs += [f"scene:{sc}:score-sheet", f"scene:{sc}:score"]
-    steps.append(_step("finish:handoff", "finishing", "Handoff package (finals by scene + stems + score + shot list)",
-                       {"kind": "deliverable-verified", "package": "handoff"}, finish_needs,
-                       desc="final shots organised by scene + stems + score cues + shot list, ready for a human editor"))
-    # ---- close (archive sign-off, then ARK L2 conformance)
-    steps.append(_step("close:archive", "close", "Archive + scratch prune reviewed",
-                       {"kind": "attest"}, ["finish:handoff"],
-                       desc="director confirms archive + scratch prune review are done"))
-    steps.append(_step("close:validate", "close", "ARK L2 validation clean",
-                       {"kind": "ark-validated", "level": "L2"}, ["close:archive"],
-                       desc="final ARK validation at level L2 — the project is closed"))
+        steps += _asset_steps(aid, a.get("type") or aid.split("-", 1)[0])
+    # scene -> asset map (breakdown requirements), union per shot across scenes citing it
+    scene_assets = {sc["scene_id"]: list(sc.get("assets") or []) for sc in ent.get("scenes", [])}
+    shot_assets: dict[tuple[str, str], set[str]] = {}
+    for sc in ent.get("scenes", []):
+        for sh in sc.get("shots") or []:
+            key = (sh["sequence_id"], sh["shot_id"])
+            shot_assets.setdefault(key, set()).update(scene_assets.get(sc["scene_id"], []))
+    for key in [(s["sequence_id"], s["shot_id"]) for s in ent["shots"]]:
+        shot_assets.setdefault(key, set())
+    ordered_shots = [s for s in ent["shots"]]
+    have_keys = {(s["sequence_id"], s["shot_id"]) for s in ordered_shots}
+    for key in sorted(shot_assets):
+        if key not in have_keys:
+            ordered_shots.append({"sequence_id": key[0], "shot_id": key[1]})
+    for s in ordered_shots:
+        key = (s["sequence_id"], s["shot_id"])
+        needs = [f"asset:{x}:{k}" for x in sorted(shot_assets.get(key, set()))
+                 for k in ("sheet", "design") if any(a["asset_id"] == x for a in ent["assets"])]
+        steps += _shot_steps(key[0], key[1], needs)
+    for sc in ent.get("scenes", []):
+        steps += _score_steps(sc["scene_id"])
+    steps += _close_steps()
     return steps
 
 
@@ -334,6 +376,103 @@ def _package_approved(root: Path, pkgdir: Path, require_approved: bool) -> tuple
     return True, (f"approved {pkgdir.relative_to(root)}" if require_approved else f"published {pkgdir.relative_to(root)}"), ev
 
 
+def _ark_manifest_for_ref(root: Path, ref: dict) -> Path | None:
+    if not isinstance(ref, dict):
+        return None
+    scope, step, prod, ver = ref.get("scope"), ref.get("step"), ref.get("product"), ref.get("version")
+    if not (scope and step and prod and ver):
+        return None
+    if scope == "asset":
+        p = root / "assets" / str(ref.get("asset_id")) / "publish" / str(step) / str(prod) / str(ver) / "manifest.json"
+    elif scope == "shot":
+        p = (root / "sequences" / str(ref.get("sequence_id")) / "shots" / str(ref.get("shot_id")) /
+             "publish" / str(step) / str(prod) / str(ver) / "manifest.json")
+    else:
+        return None
+    return p if p.is_file() else None
+
+
+def _verify_pin(root: Path, pin: dict, where: str) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(pin, dict):
+        return [f"{where}: pin is not an object"]
+    ref = pin.get("ref")
+    sha = pin.get("sha256")
+    role = pin.get("payload_role", "primary")
+    mp = _ark_manifest_for_ref(root, ref if isinstance(ref, dict) else {})
+    if mp is None:
+        return [f"{where}: source ref has no ARK publish manifest ({ref})"]
+    try:
+        mf = json.loads(mp.read_text(encoding="utf-8"))
+    except Exception as e:
+        return [f"{where}: manifest unreadable: {e}"]
+    payloads = [p for p in (mf.get("payloads") or []) if isinstance(p, dict)]
+    match = next((p for p in payloads if p.get("payload_role") == role and p.get("sha256") == sha), None)
+    if match is None:
+        errs.append(f"{where}: sha {str(sha)[:12]}… not found as payload_role={role} in {mp.relative_to(root)}")
+    elif not _verdict_approved(root, str(sha)):
+        errs.append(f"{where}: referenced payload {str(sha)[:12]}… has no approved verdict")
+    return errs
+
+
+def _verify_handoff(root: Path, ddir: Path, pkg: str, vdir: Path) -> tuple[bool, str, dict]:
+    """Studio-side turnover verification: commissioned inventory + every source pin checked against ARK."""
+    dpath = vdir / "delivery.json"
+    if not dpath.is_file():
+        return False, f"delivery package '{pkg}' {vdir.name} has no delivery.json", {}
+    rc, out, err = _run_json([sys.executable, str(VERIFY_DELIVERY), str(vdir)], timeout=120)
+    if rc != 0:
+        msg = (out.strip().splitlines()[-1] if out.strip() else "") or err.strip() or f"exit {rc}"
+        return False, f"ARK verify_delivery failed: {msg[:240]}", {"package": pkg, "version": vdir.name}
+    try:
+        doc = json.loads(dpath.read_text(encoding="utf-8"))
+    except Exception as e:
+        return False, f"delivery.json unreadable: {e}", {}
+    errs: list[str] = []
+    pj = {}
+    if (root / "project.json").is_file():
+        try:
+            pj = json.loads((root / "project.json").read_text(encoding="utf-8"))
+        except Exception:
+            pj = {}
+    if doc.get("project_id") and pj.get("project_id") and doc["project_id"] != pj["project_id"]:
+        errs.append(f"delivery project_id {doc['project_id']!r} != project {pj['project_id']!r}")
+    contents = [c for c in (doc.get("contents") or []) if isinstance(c, dict)]
+    roles = {}
+    for c in contents:
+        roles[c.get("role")] = roles.get(c.get("role"), 0) + 1
+    for need in ("master", "stem", "edit-list", "readme"):
+        if roles.get(need, 0) < 1:
+            errs.append(f"commissioned inventory missing '{need}' content")
+    # source pins: every pin in source_refs and each content's source[] must point at an approved ARK payload
+    for i, pin in enumerate(doc.get("source_refs") or []):
+        errs += _verify_pin(root, pin, f"source_refs[{i}]")
+    for c in contents:
+        for j, pin in enumerate(c.get("source") or []):
+            errs += _verify_pin(root, pin, f"{c.get('path')} source[{j}]")
+    # coverage: every shot with a shot.json needs its motion picture + sound stems in source_refs
+    sdir = root / "sequences"
+    refs = [p.get("ref") for p in (doc.get("source_refs") or []) if isinstance(p, dict)]
+    if sdir.is_dir():
+        for sq in sorted(sdir.iterdir()):
+            if not (sq.is_dir() and RE_SEQ.match(sq.name)):
+                continue
+            for sh in sorted((sq / "shots").iterdir()) if (sq / "shots").is_dir() else []:
+                if not (sh.is_dir() and RE_SHOT.match(sh.name) and (sh / "shot.json").is_file()):
+                    continue
+                for want_step, want_prod in (("motion", "picture"), ("sound", "stems")):
+                    found = any(isinstance(r, dict) and r.get("scope") == "shot" and
+                                r.get("sequence_id") == sq.name and r.get("shot_id") == sh.name and
+                                r.get("step") == want_step and r.get("product") == want_prod for r in refs)
+                    if not found:
+                        errs.append(f"{sq.name}/{sh.name}: source_refs missing {want_step}/{want_prod} pin")
+    if errs:
+        return False, "handoff package not verified: " + "; ".join(errs[:4]), {"package": pkg, "version": vdir.name, "errors": errs}
+    return True, f"handoff package verified ({pkg} {vdir.name}, {len(refs)} source pin(s), inventory ok)", \
+        {"package": pkg, "version": vdir.name, "delivery": dpath.relative_to(root).as_posix(),
+         "contents": len(contents), "source_refs": len(refs)}
+
+
 def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, str, dict]:
     """Evaluate a non-attest gate against ARK on disk. Read-only. Returns (ok, message, evidence)."""
     kind = (gate or {}).get("kind")
@@ -371,6 +510,28 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
                 return True, msg, ev
             last, last_ev = msg, ev
         return False, last, last_ev
+    if kind == "shot-brief":
+        seq, sh = gate.get("sequence_id"), gate.get("shot_id")
+        sp = root / "sequences" / str(seq) / "shots" / str(sh) / "shot.json"
+        if not sp.is_file():
+            return False, f"shot.json missing for {seq}/{sh}", {}
+        try:
+            doc = json.loads(sp.read_text(encoding="utf-8"))
+        except Exception as e:
+            return False, f"shot.json unreadable: {e}", {}
+        brief = doc.get("brief")
+        b_ok = False
+        if isinstance(brief, str):
+            b_ok = bool(brief.strip())
+        elif isinstance(brief, dict) and brief.get("md"):
+            b_ok = (sp.parent / str(brief["md"])).is_file() and bool((sp.parent / str(brief["md"])).read_text(encoding="utf-8").strip())
+        beats = doc.get("beats") if isinstance(doc.get("beats"), list) else []
+        if not b_ok:
+            return False, "shot brief missing/empty", {"shot": f"{seq}/{sh}", "brief": False, "beats": len(beats)}
+        if not beats:
+            return False, "shot beats empty (beat refs required)", {"shot": f"{seq}/{sh}", "brief": True, "beats": 0}
+        return True, f"shot brief + {len(beats)} beat(s) present", \
+            {"shot": f"{seq}/{sh}", "shot_json": sp.relative_to(root).as_posix(), "beats": len(beats)}
     if kind == "truthbook-approved":
         meta_p = root / "truthbook" / "truthbook.json"
         if not meta_p.is_file():
@@ -394,35 +555,87 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
         if what == "breakdown":
             bdir = root / "truthbook" / "breakdowns"
             fs = sorted(p for p in bdir.glob("*.yml")) if bdir.is_dir() else []
-            approved, applied, last = [], [], None
+            pdir = root / "truthbook" / "proposals"
             try:
                 import yaml
             except ImportError:
                 yaml = None
+            try:
+                pj = json.loads((root / "project.json").read_text(encoding="utf-8"))
+            except Exception:
+                pj = {}
+            cur_rev = pj.get("script_revision")
+            cur_pid = pj.get("project_id")
+            problems = []
+            ok_batch = None
             for p in fs:
                 doc = {}
                 if yaml is not None:
                     try:
                         doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
                     except Exception:
-                        doc = {}
-                if doc.get("approved_at"):
-                    approved.append(p)
-                    if (doc.get("qm_apply") or {}).get("status") in ("applied", "not-needed"):
-                        applied.append((p, doc))
-                last = (p, doc)
-            if not approved:
-                return False, "no approved breakdown batch yet", {"what": "breakdown"}
-            if not applied:
-                p, doc = last
-                st = (doc.get("qm_apply") or {}).get("status", "not applied")
-                return False, f"breakdown approved but not applied to QM ({st})", \
-                    {"what": "breakdown", "batch": p.relative_to(root).as_posix(), "qm_apply": doc.get("qm_apply")}
-            p, doc = applied[-1]
-            return True, f"breakdown batch applied ({p.name})", \
-                {"truthbook": "truthbook/truthbook.json", "what": "breakdown",
-                 "batch": p.relative_to(root).as_posix(), "qm_apply": doc.get("qm_apply"),
-                 "script_revision": doc.get("script_revision")}
+                        continue
+                bid = doc.get("id")
+                if not bid or not doc.get("approved_at"):
+                    problems.append(f"{p.name}: not an approved batch")
+                    continue
+                if p.resolve() != (bdir / f"{bid}.yml").resolve():
+                    problems.append(f"{p.name}: id/file mismatch")
+                    continue
+                if doc.get("project_id") != cur_pid:
+                    problems.append(f"{bid}: project_id {doc.get('project_id')!r} != {cur_pid!r}")
+                    continue
+                if cur_rev and doc.get("script_revision") != cur_rev:
+                    problems.append(f"{bid}: script {doc.get('script_revision')!r} != current {cur_rev!r}")
+                    continue
+                prop = pdir / f"{bid}.yml"
+                if not prop.is_file():
+                    problems.append(f"{bid}: approved proposal missing")
+                    continue
+                try:
+                    pdoc = yaml.safe_load(prop.read_text(encoding="utf-8")) or {}
+                except Exception:
+                    pdoc = {}
+                if pdoc.get("status") != "approved" or pdoc.get("kind") != "breakdown":
+                    problems.append(f"{bid}: proposal not approved breakdown ({pdoc.get('status')})")
+                    continue
+                app = doc.get("qm_apply") or {}
+                if app.get("status") != "applied":
+                    problems.append(f"{bid}: qm_apply={app.get('status') or 'missing'}")
+                    continue
+                # re-check evidence on the board: the batch's asset/scene/shot rows must exist
+                try:
+                    state = json.loads((root / ".qm" / "qm.json").read_text(encoding="utf-8"))
+                    ids = {s.get("id") for s in state.get("steps", []) if isinstance(s, dict)}
+                except Exception:
+                    problems.append("qm board unreadable")
+                    continue
+                missing = []
+                for a in (doc.get("assets") or []):
+                    aid = a.get("asset_id") if isinstance(a, dict) else None
+                    if aid and f"asset:{aid}:sheet" not in ids:
+                        missing.append(f"asset:{aid}:sheet")
+                for sc in (doc.get("scenes") or []):
+                    scid = sc.get("scene_id") if isinstance(sc, dict) else None
+                    if scid and f"scene:{scid}:score" not in ids:
+                        missing.append(f"scene:{scid}:score")
+                    for sh in ((sc.get("shots") or []) if isinstance(sc, dict) else []):
+                        if isinstance(sh, dict):
+                            pre = f"shot:{sh.get('sequence_id')}/{sh.get('shot_id')}:"
+                            if pre + "visual" not in ids:
+                                missing.append(pre + "visual")
+                if missing:
+                    problems.append(f"{bid}: board missing rows {missing[:3]}")
+                    continue
+                ok_batch = (p, doc)
+            if ok_batch:
+                p, doc = ok_batch
+                return True, f"breakdown batch applied to QM ({p.name}, script {doc.get('script_revision')})", \
+                    {"truthbook": "truthbook/truthbook.json", "what": "breakdown",
+                     "batch": p.relative_to(root).as_posix(), "qm_apply": doc.get("qm_apply"),
+                     "script_revision": doc.get("script_revision")}
+            detail = f" ({'; '.join(problems[:3])})" if problems else ""
+            return False, f"no current applied breakdown batch{detail}", {"what": "breakdown", "problems": problems[:5]}
         return False, f"unknown truthbook-approved what={what!r}", {}
     if kind == "deliverable-verified":
         ddir = root / "deliverables"
@@ -436,11 +649,10 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
             pdir = ddir / str(want_pkg)
             if not pdir.is_dir():
                 return False, f"delivery package '{want_pkg}' not found", {"package": str(want_pkg)}
-            for v in sorted(pdir.iterdir()):
-                if v.is_dir() and RE_VER.match(v.name):
-                    tried.append(v)
-            if not tried:
-                return False, f"delivery package '{want_pkg}' has no versioned delivery", {"package": str(want_pkg)}
+            return _verify_handoff(root, ddir, str(want_pkg), sorted(
+                [v for v in pdir.iterdir() if v.is_dir() and RE_VER.match(v.name)],
+                key=lambda x: x.name)[-1]) if [v for v in pdir.iterdir() if v.is_dir() and RE_VER.match(v.name)] else \
+                (False, f"delivery package '{want_pkg}' has no versioned delivery", {"package": str(want_pkg)})
         else:
             for pkg in sorted(ddir.iterdir()):
                 if not pkg.is_dir() or pkg.name.startswith("."):
@@ -559,9 +771,18 @@ def derive(root: Path, state: dict) -> dict:
     for s in state["steps"]:
         g = s.get("gate") or {}
         if g.get("kind") == "attest":
-            gate_cache[s["id"]] = {"ok": bool(s.get("attest")),
-                                   "msg": "attested" if s.get("attest") else "awaiting your sign-off",
-                                   "ev": {}}
+            ok = bool(s.get("attest"))
+            msg = "attested" if ok else "awaiting your sign-off"
+            if ok and s["id"] == "dev-script":
+                try:
+                    cur_rev = json.loads((root / "project.json").read_text(encoding="utf-8")).get("script_revision")
+                except Exception:
+                    cur_rev = None
+                att_rev = (s.get("attest") or {}).get("script_revision")
+                if cur_rev and att_rev != cur_rev:
+                    ok = False
+                    msg = f"script revision changed since sign-off (attested {att_rev or '?'}, current {cur_rev}) — re-attest"
+            gate_cache[s["id"]] = {"ok": ok, "msg": msg, "ev": {} if ok else {"why": msg}}
         else:
             ok, msg, ev = check_gate(root, g, s)
             gate_cache[s["id"]] = {"ok": ok, "msg": msg, "ev": ev}
@@ -619,7 +840,7 @@ def derive(root: Path, state: dict) -> dict:
                            "resolution": {"how": "cancelled", "by": c.get("by", "director"),
                                           "at": c.get("at"), "note": c.get("reason", "")}}
             continue
-        if will_be_done(s) and sid in resolved_ids:
+        if will_be_done(s) and not prereq_reasons(s, resolved_ids):
             if s.get("done_override"):
                 d = s["done_override"]
                 status[sid] = {"state": "done", "how": "override",
@@ -825,7 +1046,7 @@ def render_board(root: Path, state: dict, derived: dict) -> str:
 
     # Needs you — informational pointers only (actions live on the phase rows)
     needs = [s for s in state["steps"] if st[s["id"]]["state"] == "actionable" and
-             ((s.get("gate") or {}).get("kind") == "attest" or st[s["id"]].get("hint", "").startswith(("no approved", "not published", "no delivery", "no deliverables")))]
+             (s.get("gate") or {}).get("kind") == "attest"]
     out.append("<details class=\"sec\"" + (" open" if needs else "") + "><summary>Needs you <span class=\"cnt\">" + str(len(needs)) + "</span></summary>")
     if not needs:
         out.append("<div class=\"muted\">Nothing waiting on you.</div>")
@@ -1097,7 +1318,10 @@ def _record_marker(root: Path, state: dict, sid: str, kind: str, fields: dict) -
     if kind == "attest":
         if (s.get("gate") or {}).get("kind") != "attest":
             raise QmError(f"{sid}: gate is {(s.get('gate') or {}).get('kind')!r}, not attest — use `qm done {sid}` to override", 2)
-        s["attest"] = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
+        rec = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
+        if "script_revision" in fields:
+            rec["script_revision"] = fields["script_revision"]
+        s["attest"] = rec
     elif kind == "done":
         s["done_override"] = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
     append_event(root, kind, step=sid, note=fields.get("note", ""))
@@ -1107,7 +1331,13 @@ def _record_marker(root: Path, state: dict, sid: str, kind: str, fields: dict) -
 def cmd_attest(root: Path, sid: str, note: str | None) -> int:
     with StateLock(root):
         state = load_state(root)
-        _record_marker(root, state, sid, "attest", {"note": note or ""})
+        fields = {"note": note or ""}
+        if sid == "dev-script":
+            try:
+                fields["script_revision"] = json.loads((root / "project.json").read_text(encoding="utf-8")).get("script_revision")
+            except Exception:
+                fields["script_revision"] = None
+        _record_marker(root, state, sid, "attest", fields)
         d = derive(root, state)
     print(f"attested {sid} ({d['status'][sid]['state']}) — {d['banner']}")
     return 0
@@ -1171,10 +1401,15 @@ def cmd_reopen(root: Path, sid: str) -> int:
             st = d["status"][sid]
             if st["state"] == "done" and st.get("how") == "system":
                 ev = (st.get("resolution") or {}).get("evidence") or {}
-                where = ev.get("payload") or ev.get("package") or ev.get("path") or "(ARM probe)"
-                raise QmError(f"{sid} is done by the system gate ({(s.get('gate') or {}).get('kind')}) — "
-                              f"evidence: {where}. Change ARK to undo (e.g. revoke the verdict or publish a "
-                              f"replacement); QM re-derives it.", 1)
+                where = ev.get("payload") or ev.get("package") or ev.get("batch") or ev.get("path") or "(probe)"
+                gk = (s.get("gate") or {}).get("kind")
+                if gk == "truthbook-approved":
+                    hint = ("Undo it at its TRUTHBOOK source (e.g. `tb retract <pid>` for a breakdown batch, "
+                            "or supersede canon/soul with a new approved proposal); QM re-derives.")
+                else:
+                    hint = ("Change ARK at the source (e.g. revoke the verdict or publish a replacement); "
+                            "QM re-derives.")
+                raise QmError(f"{sid} is done by the system gate ({gk}) — evidence: {where}. {hint}", 1)
             print(f"{sid}: nothing to reopen")
             return 0
         for k in marks:
@@ -1186,7 +1421,7 @@ def cmd_reopen(root: Path, sid: str) -> int:
 
 
 def cmd_expand(root: Path, batch_path: str) -> int:
-    """Expand/reconcile the QM plan from an APPROVED TRUTHBOOK breakdown batch (validated, idempotent)."""
+    """Expand/reconcile QM from an APPROVED TRUTHBOOK breakdown batch (canonical, bound, validated)."""
     if not (root / ".qm" / "qm.json").is_file():
         raise QmError(f"{root}: no QM board yet — run `qm init` first", 2)
     bp = Path(batch_path)
@@ -1201,24 +1436,29 @@ def cmd_expand(root: Path, batch_path: str) -> int:
     doc = yaml.safe_load(bp.read_text(encoding="utf-8"))
     if not isinstance(doc, dict):
         raise QmError(f"{bp}: malformed batch", 1)
-    # ---- approval + project + script revision binding
-    if not doc.get("approved_at") or not doc.get("id"):
-        raise QmError(f"{bp}: not an approved TRUTHBOOK breakdown batch (needs id + approved_at; "
-                      "approve the proposal first)", 1)
+    bid = str(doc.get("id") or "")
+    if not bid or not doc.get("approved_at"):
+        raise QmError(f"{bp}: not an approved TRUTHBOOK breakdown batch (needs id + approved_at)", 1)
+    canon_path = (root / "truthbook" / "breakdowns" / f"{bid}.yml").resolve()
+    if bp.resolve() != canon_path:
+        raise QmError(f"batch must be the canonical approved file truthbook/breakdowns/{bid}.yml", 1)
+    prop_path = root / "truthbook" / "proposals" / f"{bid}.yml"
+    if not prop_path.is_file():
+        raise QmError(f"{bid}: linked proposal truthbook/proposals/{bid}.yml missing", 1)
+    pdoc = yaml.safe_load(prop_path.read_text(encoding="utf-8")) or {}
+    if pdoc.get("status") != "approved" or pdoc.get("kind") != "breakdown":
+        raise QmError(f"{bid}: proposal is {pdoc.get('status')}/{pdoc.get('kind')}, not an approved breakdown", 1)
     pj = {}
     if (root / "project.json").is_file():
         try:
             pj = json.loads((root / "project.json").read_text(encoding="utf-8"))
         except Exception:
             pj = {}
-    if doc.get("project_id") and pj.get("project_id") and doc["project_id"] != pj["project_id"]:
-        raise QmError(f"batch belongs to project {doc['project_id']!r}, not {pj['project_id']!r}", 1)
-    if not doc.get("script_revision"):
-        raise QmError("batch has no script_revision — re-propose against the project's script revision", 1)
-    if pj.get("script_revision") and doc["script_revision"] != pj["script_revision"]:
-        raise QmError(f"batch targets script {doc['script_revision']!r}, project is at "
-                      f"{pj['script_revision']!r} — make a new batch", 1)
-    # ---- structural validation before touching state
+    if not doc.get("project_id") or doc["project_id"] != pj.get("project_id"):
+        raise QmError(f"batch project_id {doc.get('project_id')!r} missing/mismatched (project {pj.get('project_id')!r})", 1)
+    if not doc.get("script_revision") or doc["script_revision"] != pj.get("script_revision"):
+        raise QmError(f"batch script_revision {doc.get('script_revision')!r} missing/mismatched "
+                      f"(project {pj.get('script_revision')!r}) — make a new batch", 1)
     assets = doc.get("assets") or []
     scenes = doc.get("scenes") or []
     if not assets and not scenes:
@@ -1259,106 +1499,60 @@ def cmd_expand(root: Path, batch_path: str) -> int:
                 shot_scene_assets[key] = set()
                 shot_order.append(key)
             shot_scene_assets[key].update(sc_assets)
-    batch_id = str(doc["id"])
     with StateLock(root):
         state = load_state(root)
+        if (state.get("template") or {}).get("version") != TEMPLATE["version"]:
+            raise QmError(f"board template v{(state.get('template') or {}).get('version')} != current "
+                          f"v{TEMPLATE['version']} — expand refuses old-template boards; re-init the board", 1)
         existing = {s["id"]: s for s in state["steps"]}
         added: list[str] = []
         updated: list[str] = []
         skipped = 0
-        base_note = f"from breakdown {batch_id}"
+        base_note = f"from breakdown {bid}"
 
-        def add(step: dict, extra_needs: list[str] | None = None) -> None:
+        def add_many(steps: list[dict]) -> None:
             nonlocal skipped
-            sid = step["id"]
-            if extra_needs:
-                step["needs"] = list(dict.fromkeys(list(step.get("needs") or []) + extra_needs))
-            if sid in existing:
-                cur = existing[sid]
-                old_needs = list(cur.get("needs") or [])
-                new_needs = list(dict.fromkeys(old_needs + list(step.get("needs") or [])))
-                if new_needs != old_needs:
-                    cur["needs"] = new_needs
-                    updated.append(sid)
-                else:
-                    skipped += 1
-                return
-            step["notes"] = base_note
-            state["steps"].append(step)
-            existing[sid] = step
-            added.append(sid)
+            for step in steps:
+                sid = step["id"]
+                if sid in existing:
+                    cur = existing[sid]
+                    old_needs = list(cur.get("needs") or [])
+                    new_needs = list(dict.fromkeys(old_needs + list(step.get("needs") or [])))
+                    if new_needs != old_needs:
+                        cur["needs"] = new_needs
+                        updated.append(sid)
+                    else:
+                        skipped += 1
+                    continue
+                step["notes"] = base_note
+                state["steps"].append(step)
+                existing[sid] = step
+                added.append(sid)
 
         # assets
         for a in assets:
             aid = str(a["asset_id"])
             typ = a.get("type") or aid.split("-", 1)[0]
-            kind_word = {"chr": "character", "prp": "prop", "loc": "location", "fx": "effect"}.get(typ, "asset")
-            pre = f"asset:{aid}"
-            add(_step(f"{pre}:sheet", "assets", f"{aid} — description sheet", {"kind": "attest"},
-                      desc=f"tells reference models what the {kind_word} looks like: look, wardrobe, era, marks, palette"))
-            add(_step(f"{pre}:design", "assets", f"{aid} — design / reference stills",
-                      {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "design"},
-                      [f"{pre}:sheet"],
-                      desc=f"pre-render look reference for the {kind_word} (stills today; other viz types later)"))
-            if typ == "chr":
-                add(_step(f"{pre}:voice", "assets", f"{aid} — voice takes",
-                          {"kind": "ark-approved", "scope": "asset", "asset_id": aid, "step": "voice"},
-                          [f"{pre}:sheet"], desc="voice takes used for dialogue and lip-sync"))
-
+            add_many(_asset_steps(aid, typ))
         # scenes + score steps
         for scid in scene_order:
-            add(_step(f"scene:{scid}:score-sheet", "finishing", f"{scid} — score cue sheet", {"kind": "attest"},
-                      desc="what the score should do per scene and where it enters and leaves"))
-            add(_step(f"scene:{scid}:score", "finishing", f"{scid} — score render sign-off", {"kind": "attest"},
-                      [f"scene:{scid}:score-sheet"],
-                      desc="director signs off the original score cue for this scene (separate from shots)"))
-
-        # shots (union of scene assets across scenes that reference the same shot)
+            add_many(_score_steps(scid))
+        # shots: needs union; every referenced asset must have board rows (batch or existing)
         for (sq, shid) in shot_order:
-            pre = f"shot:{sq}/{shid}"
-            base = {"scope": "shot", "sequence_id": sq, "shot_id": shid}
-            assets_needed = [f"asset:{x}:{s}" for x in sorted(shot_scene_assets[(sq, shid)])
-                             for s in ("sheet", "design")
-                             if f"asset:{x}:{s}" in existing or f"asset:{x}:{s}" in
-                             {f"asset:{aid}:{k}" for aid in batch_asset_ids for k in ("sheet", "design")}]
-            add(_step(f"{pre}:brief", "shots", f"{shid} — shot brief + beat sheet",
-                      {"kind": "ark-validated", "level": "L1"},
-                      desc="framing, action, camera move, dialogue and beat timings for the shot"))
-            add(_step(f"{pre}:visual", "shots", f"{shid} — prerender visual (keyframes)",
-                      {"kind": "ark-approved", **base, "step": "visual"},
-                      [f"{pre}:brief"] + assets_needed,
-                      desc="pre-render visualization that proves the shot before motion (stills today)"))
-            add(_step(f"{pre}:slate", "shots", f"{shid} — shot audio slate (dialogue+foley, padded)",
-                      {"kind": "ark-approved", **base, "step": "sound", "product": "slate"}, [f"{pre}:brief"],
-                      desc="dialogue + foley audio padded to the beat timings; silent shots cancel this step"))
-            add(_step(f"{pre}:motion-draft", "shots", f"{shid} — motion draft (cheap pass)", {"kind": "attest"},
-                      [f"{pre}:visual"], desc="cheap pass to prove staging and timing; director approves before final"))
-            add(_step(f"{pre}:motion-final", "shots", f"{shid} — motion final (baked sound)",
-                      {"kind": "ark-approved", **base, "step": "motion", "product": "picture"},
-                      [f"{pre}:visual", f"{pre}:slate", f"{pre}:motion-draft"],
-                      desc="final animated clip with baked sound — lip-sync when there is dialogue"))
-            add(_step(f"{pre}:qa", "shots", f"{shid} — shot QA (picture + sync + beats)", {"kind": "attest"},
-                      [f"{pre}:motion-final"], desc="check picture, sync and beats before the shot is approved"))
-            add(_step(f"{pre}:stems", "shots", f"{shid} — stems extraction (dialogue/foley/ambience)",
-                      {"kind": "ark-approved", **base, "step": "sound", "product": "stems"},
-                      [f"{pre}:motion-final", f"{pre}:qa"],
-                      desc="separate dialogue / foley / ambience stems so sound can be mixed later"))
-
-        # finishing handoff gets every scene score step as a prerequisite
-        finish_needs = sorted(sid for sid in existing
-                              if (sid.startswith("scene:") and (sid.endswith(":score-sheet") or sid.endswith(":score"))))
-        add(_step("finish:handoff", "finishing", "Handoff package (finals by scene + stems + score + shot list)",
-                  {"kind": "deliverable-verified", "package": "handoff"}, finish_needs,
-                  desc="final shots organised by scene + stems + score cues + shot list, ready for a human editor"))
-        add(_step("close:archive", "close", "Archive + scratch prune reviewed", {"kind": "attest"},
-                  ["finish:handoff"], desc="director confirms archive + scratch prune review are done"))
-        add(_step("close:validate", "close", "ARK L2 validation clean", {"kind": "ark-validated", "level": "L2"},
-                  ["close:archive"], desc="final ARK validation at level L2 — the project is closed"))
-
+            keys = []
+            for ref in sorted(shot_scene_assets[(sq, shid)]):
+                for k in ("sheet", "design"):
+                    sid2 = f"asset:{ref}:{k}"
+                    if sid2 not in existing and ref not in batch_asset_ids:
+                        raise QmError(f"scene references ARK asset '{ref}' with no board rows — include it in "
+                                      f"the batch so its asset steps are planned", 1)
+                    if sid2 in existing or ref in batch_asset_ids:
+                        keys.append(sid2)
+            add_many(_shot_steps(sq, shid, keys))
+        add_many(_close_steps())
         save_state(root, state)
         result = f"added {len(added)} · updated {len(updated)} · skipped {skipped}"
-        append_event(root, "expand", batch=batch_id, added=len(added), updated=len(updated), skipped=skipped)
-    # mark the batch applied (only inside the project tree)
+        append_event(root, "expand", batch=bid, added=len(added), updated=len(updated), skipped=skipped)
     try:
         rp = bp.resolve()
         if root.resolve() in rp.parents:
@@ -1366,7 +1560,7 @@ def cmd_expand(root: Path, batch_path: str) -> int:
             atomic_write(rp, yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=100))
     except Exception:
         pass
-    print(f"expanded from {batch_id}: {result} ({len(assets)} asset(s), {len(scenes)} scene(s), "
+    print(f"expanded from {bid}: {result} ({len(assets)} asset(s), {len(scenes)} scene(s), "
           f"{len(shot_order)} shot(s))")
     return 0
 
@@ -1456,7 +1650,8 @@ def cmd_doctor(root: Path, as_json: bool) -> int:
     if state.get("template", {}).get("id") != TEMPLATE["id"]:
         problems.append(f"template id {state.get('template', {}).get('id')!r} != this qm's {TEMPLATE['id']!r}")
     if state.get("template", {}).get("version") != TEMPLATE["version"]:
-        info.append(f"board built with template v{state.get('template', {}).get('version')}; qm knows v{TEMPLATE['version']} (kept as-is)")
+        problems.append(f"board template v{state.get('template', {}).get('version')} != current v{TEMPLATE['version']} — "
+                        f"re-init a new board (expand refuses old-template boards)")
     ok, msg = ark_validate(root, "L1")
     (info if ok else problems).append(f"ARK: {msg}")
     ok2, msg2 = ark_validate(root, "L2")

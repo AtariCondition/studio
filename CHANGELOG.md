@@ -1,5 +1,26 @@
 # Studio changelog
 
+## 2026-12-27 — PRODUCTION-SPEC v0.3 (greybeard round 2 fixes)
+
+- All 6 round-2 blockers fixed + minors; methodology notes for review in
+  `docs/reviews/2026-12-27-round2-fix-notes.md`.
+  - Breakdown gate: canonical linked approved batch, project+current script revision, applied (not
+    `not-needed`), board rows rechecked; dev-script attestation revision invalidation.
+  - Starter/reconciliation: minimum tree fixed (sequences/ required; L1-verified), init/expand share
+    step builders, old-template boards refused, optional ≠ done, scene-asset needs union preserved.
+  - Shots: `shot-brief` gate; every motion shot has an audio bed (silence bed allowed) because ARK v1
+    draft_pair needs audio; draft needs visual+slate; QA is post-publish; stems need QA.
+  - Handoff: ARK verify_delivery + studio-side inventory (master/stem/edit-list/readme), source pin checks
+    against ARK manifests + approved verdicts, per-shot motion+stems coverage; score cues deferred from v1
+    package; archive attest vs L2 closure.
+  - House pin: verified at use (sha256), no silent re-pin on init, `tb pin --upgrade` archives old pack.
+  - Rules: model{models}/media{outputs} scoping + filtering by profile/output; lint --output; recipes carry
+    palette/style/scale/continuity/negatives; shot brief md refs read; provenance logs lint_errors; recipe/
+    output conflict refused. House v0.1.2; template starter@0.3.
+  - Minors: flow.yml wording; QM §4d/§2, reopen wording, `tb retract`, board Needs-you attest-only,
+    recipe defaults, import/legacy prompt rules.
+- Tests: QM 23, TRUTHBOOK 28, ARK 84+5, scaffold 7 (147 total).
+
 ## 2026-12-27 — PRODUCTION-SPEC v0.2 (greybeard round 1 fixes)
 
 - Spec + code fixes for the 5 blocker groups from `docs/reviews/2026-12-27-production-spec-round1.md`:

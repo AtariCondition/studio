@@ -1,4 +1,4 @@
-# Production Studio — full production spec (v0.2)
+# Production Studio — full production spec (v0.3)
 
 Working document for the cloneable per-project production spec and the studio method it runs on.
 Normative detail lives in the component specs; this document ties them into one coherent whole for a new
@@ -6,7 +6,9 @@ production, and for an agent running it with Hermes.
 
 - Component specs: `ark/STANDARD.md` (file rules, normative) · `quartermaster/SPEC.md` · `truthbook/SPEC.md`
 - Companion guides: `README.md`, `docs/DEV-GUIDE.md`, `docs/adr/*`
-- Review history: `docs/reviews/2026-12-27-production-spec-round1.md` (round 1 findings resolved in v0.2)
+- Review history: `docs/reviews/2026-12-27-production-spec-round1.md`,
+  `docs/reviews/2026-12-27-production-spec-round2.md`, and the round-2 fix notes
+  `docs/reviews/2026-12-27-round2-fix-notes.md` (what changed, decisions, probes to rerun).
 - Conventions: RFC 2119 style — **MUST / MUST NOT / SHOULD / MAY**.
 
 ---
@@ -85,16 +87,19 @@ project.json            schema 1.0: project_id, title, format, products allowlis
                         script_revision, entries{breakdown, (optional) editorial}, created, updated
 project.md              non-empty description
 writing/script/vNNN/script.md   the script revision named in project.json
-breakdown.json          schema 1.0, scenes[] (may start empty before the breakdown pass)
-assets/                 (holds asset folders; empty at first)
+breakdown.json          schema 1.0: project_id + script_revision required; scenes[] (may start empty)
+assets/                 required (holds asset folders; may start empty)
+sequences/              required by ARK L1 even before the first shot (may start empty)
 registries/             verdicts.json, cast.json, drafts.json (seeds in ark/seeds/)
-sequences/  deliverables/  editorial/   created as work begins
+deliverables/  editorial/   create when the first delivery / timeline exists
 ```
 
-(`ark/examples/example-project` is the worked fixture, not a blank starter; a generator for this minimum
-tree is an open item, §13.) Then:
+(Verified against `ark/validate.py --level L1`: missing `sequences/` fails L1; a tree with the above and no
+editorial entry validates 0 errors / 0 warnings. `entries.editorial` is only declared once a timeline
+exists.) `ark/examples/example-project` is the worked fixture, not a blank starter; a generator for this
+minimum tree is an open item (§13). Then:
 
-1. `python3 quartermaster/qm.py --root <project> init` — boards template `starter@0.2` from ARK entities
+1. `python3 quartermaster/qm.py --root <project> init` — boards template `starter@0.3` from ARK entities
    currently on disk.
 2. `python3 truthbook/tb.py --root <project> init` — creates `truthbook/` and pins the studio house pack
    into `truthbook/_house/` (immutable; records `house {id, version, sha256}` in `truthbook.json`).
@@ -115,12 +120,18 @@ A new production MUST NOT be created without the director's go; fixtures/demos r
    (`fact|scale|palette|style|ban|continuity`, extensible). `dev-canon` gate = truthbook-approved `canon`
    (v≥1).
 3. **Script** — lock the revision in ARK (`writing/script/vNNN/script.md`, `project.json.script_revision`);
-   `dev-script` (attest). Script and `breakdown.json` are ARK facts.
+   `dev-script` (attest). The attestation records the `script_revision` it signed off; a later change to
+   `project.json.script_revision` invalidates it (QM shows "script revision changed since sign-off —
+   re-attest") and also fails the breakdown gate until a batch for the new revision is approved and
+   applied. Script and `breakdown.json` are ARK facts.
 4. **Breakdown pass** — draft `breakdown.json` (scenes `scNNN` with cues/beats/requirements/shots) and a
    **breakdown batch** from it: `{title?, assets:[{asset_id, type?, display_name?, description?}],
    scenes:[{scene_id, title?, assets?:[ids], shots?:[{sequence_id, shot_id}]}]}`. `tb propose breakdown`
    validates ids/scene refs/shot refs and binds `project_id` + current `script_revision`. The director
    approves → `truthbook/breakdowns/p-NNNN.yml` written → `qm expand` attempted (applied/failed recorded).
+   `qm expand` accepts only the canonical approved file `truthbook/breakdowns/<id>.yml` whose linked
+   proposal `truthbook/proposals/<id>.yml` is an approved breakdown, with matching project_id and current
+   script_revision; boards built with an older template version are refused (re-init the board).
 5. **ARK materialization** — for the approved batch the crew creates `assets/<id>/asset.json` + `asset.md`
    placeholders and `sequences/sqNNN/shots/shNNNN/shot.json` records, makes `breakdown.json` membership
    match both ways, and runs `ark/validate.py --level L1` clean before asset/shot work relies on the board.
@@ -149,21 +160,27 @@ back into prompts or selection. Alternate looks are separate **products** (never
 
 Per shot (`sequences/sqNNN/shots/shNNNN/shot.json`; identity `(sequence_id, shot_id)`):
 
-1. `brief` — shot brief + beat sheet (ARK validated L1).
+1. `brief` — shot brief + beat sheet, gate **`shot-brief`** (reads `shot.json`: brief non-empty — prose or
+   `{md: "<file.md>"}` reference read from the shot dir — and `beats` non-empty). Whole-project L1 does not
+   prove a shot brief; this gate does.
 2. `visual` — pre-render visualization (stills today), gate `ark-approved` (any approved shot visual
    product); needs the shot brief and the scene's asset `sheet` + `design` steps (union across scenes
    citing the shot).
-3. `slate` — padded dialogue+foley audio (`sound` product `slate`), needs brief. A step exists for every
-   shot; a **silent shot cancels its slate step with a reason** (cancelled counts as resolved). Audio
-   length MUST equal clip length (house rule).
-4. `motion-draft` — cheap motion pass (attest); the director approves the draft before final spend. ARK
-   requires an approved draft record bound to the exact still/audio pair in `registries/drafts.json`
-   before a generated motion final; same-family promotion is allowed, a different model family needs the
-   director's explicit `approved_model_switch` recorded there.
+3. `slate` — shot audio bed (`sound` product `slate`), needs brief: dialogue+foley or a padded silent
+   room-tone bed. **In v1 every shot that renders motion needs an audio reference**: ARK's generated-motion
+   publish requires `provenance.draft_pair` bound to a still sha + audio sha. An audio-less motion publish
+   (e.g. the no-audio LTX animate route) is not ARK-publishable in v1 and is deferred (would be an ARK
+   spec change, §13). Audio length MUST equal clip length (house rule).
+4. `motion-draft` — cheap motion candidate (attest), needs `visual` + `slate`; the director's draft
+   approval is recorded as an approved draft record in ARK `registries/drafts.json` keyed
+   `<still_sha>:<audio_sha>` before final spend; same-family promotion allowed, a different model family
+   needs the director's explicit `approved_model_switch` recorded there.
 5. `motion-final` — final clip with baked sound, gate `ark-approved` **product `picture`**; needs
    `visual` + `slate` + `motion-draft`. Lip-sync on for dialogue shots; one speaker per clip; one physical
-   prop beat per clip; no music/score/soundtrack/song anywhere in the prompt (house rule, lint region full).
-6. `qa` — picture + sync + beats checked (attest), needs motion-final.
+   prop beat per clip; no music/score/soundtrack/song anywhere in the prompt (house rule, media-scoped to
+   clip outputs and lint `region: full`).
+6. `qa` — **post-publish** QA of the approved motion clip (attest): picture, sync, beats; needs
+   `motion-final`. Candidate review is the draft attestation; QA happens after the publish is approved.
 7. `stems` — dialogue/foley/ambience stems extraction (`sound` publish `stems`), gate `ark-approved`,
    needs `motion-final` + `qa`.
 
@@ -177,14 +194,22 @@ prompt/model/params; compile yields the prompt + provenance (rules/profile/recip
 - Per scene: `scene:<id>:score-sheet` (attest: cue intent, entries/exits) then `scene:<id>:score`
   (attest: director signs off the original score cue for that scene — generated separately, never baked
   into shots). Per-scene score **publishes** need a sequence-scoped ARK target, which is an ARK v2 scope
-  change (ARK §13; parked) — until then the step is a director attestation.
-- `finish:handoff` — handoff package; gate `deliverable-verified` **`package: handoff`** (designated
-  package `deliverables/handoff/vNNN` verified by `ark/verify_delivery.py`); needs every scene score step.
-  Finishing phase also waits for shots phase (all required shot steps incl. stems/QA).
-- `close:archive` — archive + scratch prune reviewed (attest), needs handoff.
-- `close:validate` — ARK validation level L2 clean (`ark-validated`), needs close:archive.
+  change (ARK §13; parked). **v1 defers score cues from the handoff package** (cue attestation is not a
+  source pin; the package inventory does not include score); score steps remain tracked/required in
+  finishing, outside the package.
+- `finish:handoff` — **editor-readiness gate**: `deliverable-verified` with `package: handoff` runs ARK
+  `verify_delivery.py` **plus** the studio-side turnover check: `delivery.json` project_id match;
+  commissioned inventory = ≥1 `master`, ≥1 `stem`, ≥1 `edit-list` (shot list), ≥1 `readme`; every pin in
+  `source_refs` and each content's `source[]` must resolve to an ARK publish manifest whose payload role
+  matches the pin sha and has an approved verdict; and every shot's `motion/picture` + `sound/stems` must
+  be pinned in `source_refs`. No handoff needs edges: finishing phase waits on shots phase (all required
+  shot steps incl. stems/QA), and score steps are same-phase/deferred from the package.
+- `close:archive` — archive + scratch prune reviewed (attest), needs handoff (cleanup sign-off).
+- `close:validate` — ARK validation level L2 clean (`ark-validated`), needs close:archive (L2 conformance
+  is closure, distinct from editor readiness).
 
-"Done" for the flow = handoff package verifies and every required step is done; a human editor can cut.
+"Done" for the flow = handoff package passes the verified turnover gate and every required step is done;
+a human editor can cut; then archive sign-off + L2 close.
 
 ---
 
@@ -204,9 +229,12 @@ prompt/model/params; compile yields the prompt + provenance (rules/profile/recip
 `history` · `optional on|off` · `apply <json>` · `expand --batch` · `board` (optional HTML).
 Exit codes `0 ok · 1 failure · 2 usage/setup · 3 lock busy`. JSON output via `--json` before the verb.
 
-### 4.3 Template `starter@0.2` and expansion
+### 4.3 Template `starter@0.3` and expansion
 
-Template projects steps from ARK entities on disk; full table in QM SPEC §5. Summary: development
+Template projects steps from ARK entities on disk; full table in QM SPEC §5. `qm init` and `qm expand`
+share the same step builders (`_asset_steps`, `_shot_steps`, `_score_steps`, `_close_steps`), so projection
+and expansion cannot drift; both add scene-asset needs to shot `visual` steps (union across scenes citing
+the shot). Summary: development
 (`dev-kickoff` truthbook soul → `dev-brief` L1 + `dev-canon` truthbook canon → `dev-script` attest →
 `dev-breakdown` truthbook breakdown applied → `dev-roster` → `dev-plan`), per asset (`sheet/design/voice`),
 per shot (`brief/visual/slate/motion-draft/motion-final/qa/stems`), finishing (`score-sheet/score` per
@@ -222,9 +250,13 @@ version is recorded on the board.
 
 Gates: `attest`, `file-exists`, `ark-validated` (L1/L2), `ark-published`, `ark-approved` (latest version
 per product for the gate's step/product; package + approved verdict on the primary payload sha; QM reads
-the manifest's recorded sha, ARK owns hash verification), `deliverable-verified` (optional `package`
-selector; e.g. `handoff`), `truthbook-approved` (`soul`; `canon` ≥ `min_version`; `breakdown` = an
-approved batch with `qm_apply.status` applied|not-needed).
+the manifest's recorded sha, ARK owns hash verification), `shot-brief` (`shot.json` brief non-empty —
+prose or md ref — plus non-empty beats), `deliverable-verified` (optional `package` selector; for
+`handoff` it runs ARK `verify_delivery` **plus** the studio-side inventory/source-pin/coverage check of
+§3.5), `truthbook-approved` (`soul`; `canon` ≥ `min_version`; `breakdown` = an approved breakdown proposal
+and batch whose canonical file is `truthbook/breakdowns/<id>.yml`, with matching project_id and **current**
+script_revision, `qm_apply.status == applied` (not `not-needed`), and whose asset/scene/shot rows are
+present on the board — rechecked at gate time).
 
 - **Completion condition** = gate true on disk or director attest/override mark. Evidence (payload path,
   sha256, verdict by/at/note when available) is attached for system gates. Director marks are persisted
@@ -235,10 +267,16 @@ approved batch with `qm_apply.status` applied|not-needed).
   can never count out of order.
 - **Starting**: actionable = prerequisites resolved, completion not met (gate hint says what's missing);
   `qm next` lists actionable only.
-- **Successors** unblock when a step is resolved (done/cancelled/optional).
-- **Undo**: `reopen` clears director marks only; system-done evidence is changed at its source (ARK
-  verdict/package, TRUTHBOOK soul/canon/breakdown) and re-derived. `truthbook-approved` breakdown is
-  likewise undone at its TRUTHBOOK source (cancel/retract is not a QM action).
+- **Successors** unblock when a step is resolved (done/cancelled/optional). An optional step is
+  **not** auto-done: it needs its own completion condition + resolved prerequisites to show `done`;
+  optional only means it does not block others and is excluded from denominators.
+- **Script invalidation**: `dev-script` attestation stores the script_revision it signed off; if
+  `project.json.script_revision` changes the gate stops passing until re-attested (same for breakdown gate
+  revision match, above).
+- **Undo**: `reopen` clears director marks only; system-done evidence is changed at its source and
+  re-derived: ARK verdict/package for ARK gates; for `truthbook-approved` — `tb retract <pid>` retracts an
+  approved breakdown batch (proposal+batch marked retracted; the gate then fails), or a new approved
+  soul/canon proposal supersedes the old value. QM itself never edits TRUTHBOOK.
 - QM steps are **not** Kanban tickets and MUST NOT be mirrored or echoed into Hermes Kanban (ADR 0004).
 
 ### 4.5 Optional UI (not core)
@@ -264,18 +302,22 @@ reference enhancements (QM SPEC §2, §0). Core users can ignore them.
 | `intake/` | `kickoff.md`, `questionnaire.md`, `answers.md` — markdown, project-owned |
 | `proposals/p-NNNN.yml` | `{id, kind: soul\|fact\|rule\|breakdown, title, status: proposed\|approved\|rejected, payload, approved_at?, approved_by?, note?, apply_status?}` |
 | `breakdowns/p-NNNN.yml` | Approved batches: `{id, approved_at, approved_by, proposal, project_id, script_revision, payload…, qm_apply: {status, at, result/error}}` |
-| `_house/` | Immutable pinned copy of the house pack; `tb pin --upgrade` is the only way to change it |
-| `truthbook.events.jsonl` | Append-only events (init, pin, intake, propose, approve, reject, apply, compile) |
+| `_house/` | Immutable pinned copy of the house pack (`init` never replaces it; `tb pin --upgrade` re-pins and archives the old pack under `_house_archive/`) |
+| `_house_archive/` | Previous pinned packs retained by upgrades (`<id>-<version>-<sha8>/`) |
+| `truthbook.events.jsonl` | Append-only events (init, pin, intake, propose, approve, reject, apply, retract, compile) |
 
-Atomic writes; `tb doctor` checks meta/schema, YAML parse, duplicate fact ids, soul sha vs approval,
-house pin presence/version/sha256 (missing/mismatched pin is an error — no silent fallback), proposal
+Every command that reads rules/recipes verifies the pin **at use**: meta pin `sha256` must equal the
+computed hash of `_house`, and id/version must match `house.json`; a missing or tampered pin is an error
+(no fallback to the studio pack, no silent recreate on `init`). Atomic writes; `tb doctor` checks
+meta/schema, YAML parse, duplicate fact ids, soul sha vs approval, pin presence/version/sha256, proposal
 readability.
 
 ### 5.2 Tools (CLI verbs)
 
 `init` · `pin [--upgrade]` · `intake --kickoff|--questionnaire|--answers` · `propose <soul|fact|rule|breakdown>`
-· `approve <id>` · `reject <id>` · `apply <pid>` (retry batch apply) · `status` · `show <section>` ·
-`compile` · `lint` · `log` · `doctor` (exit 0/1/2; `--json` on status/log/doctor/compile/lint).
+· `approve <id>` · `reject <id>` · `apply <pid>` (retry batch apply) · `retract <pid>` (retract an approved
+breakdown batch) · `status` · `show <section>` · `compile` · `lint` · `log` · `doctor` (exit 0/1/2;
+`--json` on status/log/doctor/compile/lint).
 
 Approve is the only writer of soul/canon/rules/breakdowns; approval records `approved_by: director`.
 Rejected proposals cannot be approved afterwards. `approve` on a breakdown writes the batch and attempts
@@ -299,31 +341,41 @@ Rule record: `id`, `statement`, `rationale`, `scope` (`studio` or `step{steps}` 
 `enforcement` (`forbid_terms{terms, region}`, `require_negative{phrases}`, `cap{…}`, `must`, `guidance`),
 `status`, `source`, `approved_at`, `approved_by`, `proposal`.
 
-- **Precedence:** house rules then project rules; a project rule with the **same id replaces** the house
-  rule (override); other project rules add. Profiles are separate model-specific data.
+- **Precedence & applicability:** house rules then project rules; a project rule with the **same id
+  replaces** the house rule. `scope`: `studio` (everywhere) · `step{steps}` · `model{models}` (only when
+  that model profile is the selected one) · `media{outputs}` (only when the recipe's output media matches,
+  e.g. any `clip` prompt). `compile` and `lint` filter rules by the selected profile + output; `lint`
+  accepts `--output` and otherwise infers `clip` for `motion`/`still` otherwise.
 - **Enforcement:** `forbid_terms` with `region: body` (default; before any `Avoid:`/`Negative:` clause) or
-  `region: full` (whole prompt; house motion audio ban uses full, profile `forbid_terms` check full).
-  `require_negative` phrases must exist anywhere. Caps/pose/staging/must guidance are crew/render checks,
-  not lint. **Lint is lexical only** — clean lint ≠ semantic correctness/pose safety/lip-sync/audio
-  padding; those are crew checks + render params + gate/verdict.
+  `region: full` (whole prompt; house video audio ban is media-scoped `clip` + full; profile
+  `forbid_terms` check full). `require_negative` phrases must exist anywhere. Caps/pose/staging/must
+  guidance are crew/render checks, not lint. **Lint is lexical only** — clean lint ≠ semantic
+  correctness/pose safety/lip-sync/audio padding; those are crew checks + render params + gate/verdict.
+  Imported/legacy prompts: must be lint-clean under the selected profile/media (or carry a
+  director-approved exception note on the step) and be labelled with equivalent provenance (model, params,
+  rule/profile/recipe versions or `"legacy"`), never silent hand-written prompts.
 - **Model specificity:** each model has a profile (`kind: image|video`, `models`, `version`,
   `prompt_style`, `caps`, `forbid_terms`, `pose_guidance`, `scale_guidance`, `pitfalls`, `recipes`);
   prompt optimization is keyed by model + step + output.
 - **Recipes:** `{id, version, model, steps, output, description, template, slots, status}`; templates use
-  `{slot}` placeholders; `output: still|clip`. Selection: step (accepts recipe keys or QM step ids —
-  part after last `:`, `motion-draft`/`motion-final` → `motion`), then `--model`, `--output`, or
-  `--recipe`; ambiguity errors with candidates. Steps without recipes (sheet, voice, brief, slate, stems,
-  score, qa, handoff, archive) fail with a clear message (voice is TTS; slate/stems/score audio).
+  `{slot}` placeholders; `output: still|clip`. Every recipe carries the required canon slots `palette`,
+  `style`, `scale`, `continuity`, `negatives`. Selection: step (accepts recipe keys or QM step ids — part
+  after last `:`, `motion-draft`/`motion-final` → `motion`), then `--model`, `--output`, or `--recipe`;
+  a conflicting `--recipe`/`--output` pair is refused; ambiguity errors with candidates. Default profile
+  per step when none given: `sketch→flux-2-klein`, `design/visual→flux-3-klein`, `motion→minimax-h3`.
+  Steps without recipes (sheet, voice, brief, slate, stems, score, qa, handoff, archive) fail with a clear
+  message (voice is TTS; slate/stems/score audio).
 - **Compile:** slots from brief (`key: value` lines or JSON), `--slot k=v`, ARK asset record
   (`display_name`→subject, `description`→preserve, sheet→continuity) or shot record (`title`→subject,
-  `brief`→setting), and canon. **Protected slots:** canon wins for palette/style/scale; negatives and
-  continuity merge canon-first; brief/`--slot` cannot override them. Recipes include `continuity`; empty
-  labelled clauses dropped; "no readable text" always added. Compile is dry-run (no render, no spend).
+  `brief`→setting — prose string or `{md: file}` read from the shot dir), and canon. **Protected slots:**
+  canon wins for palette/style/scale; negatives and continuity merge canon-first; brief/`--slot` cannot
+  override them. Recipes include `continuity`; empty labelled clauses dropped; "no readable text" always
+  added. Compile is dry-run (no render, no spend).
 - **Provenance:** compile prints + logs `{step, context, house id@version, profile id@version, recipe
-  id@version, canon version, project_rules version, applied rule ids, lint}` (event log stores these, not
-  prompt text). The ARK **run receipt** is authoritative for exact prompt text, model route, params,
-  inputs/outputs; linking truthbook provenance onto the receipt is pending (§13). No prompt is sent after
-  a lint failure.
+  id@version, canon version, project_rules version, applied rule ids, output, lint_ok, lint_errors}` (event
+  log stores these, not prompt text). The ARK **run receipt** is authoritative for exact prompt text, model
+  route, params, inputs/outputs; linking truthbook provenance onto the receipt is pending (§13). No prompt
+  is sent after a lint failure.
 - **Emergent rules:** failure → proposed rule with rationale/evidence → director approves → new version;
   rejected stays rejected. **Exceptions:** conflicting director request → proposal (canon/rule amendment)
   or a labelled exception recorded in the shot brief/step note, reviewed with the asset verdict.
@@ -342,11 +394,12 @@ project/script binding happen at `tb propose`/`tb approve`; `qm expand` re-valid
 
 ## 6. House pack (baked-in assumptions)
 
-`house/` in the studio repo: `house.json` (id `house`, version `0.1.1`), `rules.yml` (10 studio rules),
+`house/` in the studio repo: `house.json` (id `house`, version `0.1.2`), `rules.yml` (10 studio rules;
+video rules are media-scoped `{kind: media, outputs: [clip]}` so they cover any clip recipe on any step),
 `profiles/` (5 model profiles: flux-3-klein, flux-2-klein, gpt-image-2, minimax-h3, ltx25; versioned),
 `recipes/` (5: still-sketch, still-edit, still-final, motion-lipsync, motion-animate; each has `version`,
-`output`, `continuity` slot), `flow.yml` (baseline production flow: **descriptive only** — the operative
-flow is QM's versioned template in `qm.py`/QM SPEC §5).
+`output`, the required canon slots palette/style/scale/continuity/negatives), `flow.yml` (baseline
+production flow: **descriptive only** — the operative flow is QM's versioned template in `qm.py`/QM SPEC §5).
 
 Baked assumptions (normative in house rules): no music/score/soundtrack/song in video/motion prompts
 (full-prompt lint), lip-sync for dialogue, one speaker per clip with single-face still, audio length =
@@ -356,9 +409,11 @@ quirks/pose/scale pitfalls; flow.yml records the intent-first/crew-compiles/mode
 assumptions.
 
 **Pinning & evolution:** each project pins an immutable copy in `truthbook/_house/`; `tb init` never
-replaces it; `tb pin --upgrade` is a deliberate re-pin (new version/hash recorded); `tb doctor` verifies
-hash/version; a missing or mismatched pin is an error (no fallback to the studio pack). Changing a
-rule/profile/recipe bumps the pack version; projects re-pin deliberately so old prompts stay reproducible.
+replaces it and refuses to recreate a missing pin (no silent re-pin); `tb pin --upgrade` is a deliberate
+re-pin that archives the prior pack under `truthbook/_house_archive/<id>-<version>-<sha8>/`; `tb doctor`
+verifies hash/version and every command that reads rules/recipes verifies the pin at use — a missing or
+tampered pin is an error (no fallback to the studio pack). Changing a rule/profile/recipe bumps the pack
+version; projects re-pin deliberately so old prompts stay reproducible.
 Add a model: new profile + recipe (data only, no code). Add a lesson: house rule (studio-wide) or
 project rule (film-specific) via proposal. `flow.yml` changes are documentation; template changes are
 code+spec+version.
@@ -370,11 +425,13 @@ code+spec+version.
 `design` and `visual` are pre-render visualizations: stills (or frameset) today; later animatic, previz
 clip, turntable, contact sheet, 3D blockout, camera-path diagram. What works now vs later:
 
-- **Now:** recipes carry `output` and are selectable by `--recipe`/`--output`/`--model`; compile/lint/
-  provenance work for any new recipe (`motion-animatic` on a `visual` step) with no code change; ARK
-  carries image/video/frameset payloads with hash verdicts; alternate types are separate products
-  (`visual/storyboard` vs `visual/animatic`); QM `ark-approved` gates are media-agnostic and accept an
-  optional named `product`.
+- **Now:** recipes carry `output` and are selectable by `--recipe`/`--output`/`--model`; rules can be
+  scoped by `media{outputs}` and `model{models}` and are filtered by the selected profile/media; compile/
+  lint/provenance work for any new recipe (`motion-animatic` on a `visual` step) with no code change; every
+  recipe must carry the canon slots palette/style/scale/continuity/negatives; ARK carries image/video/
+  frameset payloads with hash verdicts; alternate types are separate products (`visual/storyboard` vs
+  `visual/animatic`); QM `ark-approved` gates are media-agnostic and accept an optional named `product`
+  (ARK product allowlists still gate which product names the publisher accepts).
 - **Not yet configurable by batch:** `qm expand` creates the fixed asset/shot template steps; adding an
   extra visualization row (`shot:…:animatic`) needs a template version, or a future batch `extra_steps`
   field / `qm add` verb (§13). ARK media kinds cover existing types; a new media/scope contract (e.g.
@@ -387,7 +444,8 @@ clip, turntable, contact sheet, 3D blockout, camera-path diagram. What works now
 1. Read the QM ready step + desc/needs; read TRUTHBOOK canon/rules/profile and the ARK asset/shot record.
 2. Translate director intent into a brief; `tb compile --step … [--model|--recipe|--output] [--asset|--shot]
    --brief …` → prompt + provenance. Fix lint errors; a lint exit 1 blocks sending (no bypass; imported or
-   legacy prompts must be labelled with equivalent provenance). Step-to-recipe mapping: asset design/shot
+   legacy prompts must be lint-clean under the selected profile/media or carry a director-approved
+   exception note, and be labelled with equivalent provenance). Step-to-recipe mapping: asset design/shot
    visual → `visual`/`design` recipes; motion-draft/motion-final → `motion`; sketch → `sketch`; voice/
    slate/stems/score/brief/sheet have no recipe.
 3. Render via the media tools/plugins (paid jobs need the director's arm/explicit approval; cost/model
@@ -482,6 +540,9 @@ the fixture's ARK-done steps are locked until prerequisites resolve. Artifacts u
 - Studio web app (optional enhancement, issue #7): QM full board, TRUTHBOOK view/edit + proposal queue,
   ARK stats; "open in chat" creating a primed new chat; subdomain per ADR 0005.
 - Blank starter generator for the minimum tree (§3.1) — today copy the fixture or hand-build.
+- Audio-less motion publish (e.g. LTX animate route) — ARK v1 generated motion requires a draft_pair bound
+  to an audio sha; silent shots use a silent/padded audio bed. Allowing audio-less motion is an ARK spec
+  change, not a QM/TRUTHBOOK change.
 - ARK placeholder/shot-record creation from an approved breakdown batch (crew does it per §3.2 today).
 - Breakdown-batch `extra_steps` / `qm add` for additional visualization rows (named-product gates exist;
   adding rows currently needs a template version).
@@ -489,8 +550,8 @@ the fixture's ARK-done steps are locked until prerequisites resolve. Artifacts u
   log + receipt pair).
 - Per-asset sheet canon facts (sheets live in ARK asset records; no duplicate truthbook copy).
 - Per-scene score publish scope — **ARK v2** scope change (ARK §13; previously listed as v1.1); parked.
-  Other ARK v1.1 candidates remain in issue #3.
-- Template v0.2 required/optional refinement (issue #6); recipe-store home; module wiring (issue #4).
+  v1 defers score cues from the handoff package. Other ARK v1.1 candidates remain in issue #3.
+- Template v0.3 required/optional refinement (issue #6); recipe-store home; module wiring (issue #4).
 
 ---
 
@@ -498,8 +559,9 @@ the fixture's ARK-done steps are locked until prerequisites resolve. Artifacts u
 
 - Inline chat board from `qm board` (`::preview` inside session cwd; draft→Save via hidden prompts
   `QM: apply <root> <json>`; `open in chat` sends `/compress …` then `QM: work <id>`). Its "Needs you"
-  list = actionable attest steps; "Stalls" = locked rows (not stale-work timers). Chat navigation helpers
-  are outside the production-state contract.
+  list = actionable rows whose gate kind is `attest` (director decisions only); "Stalls" = locked rows with
+  their reasons (not stale-work timers); there is no one-click approval in this reference UI — actions live
+  on the phase rows. Chat navigation helpers are outside the production-state contract.
 - studio.lucasai.fyi subdomain (ADR 0005): full QM board, TRUTHBOOK view/edit, ARK stats; POST API running
   qm/tb verbs; operator auth; deploy via `hermes-host-ops request-deploy` with Jay's approval.
 - Forms (Google or other) as optional front-ends writing the same markdown in `truthbook/intake/`.

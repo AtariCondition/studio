@@ -301,7 +301,116 @@ class TestTruthbook(unittest.TestCase):
         self.assertEqual(st["resolution"]["gate"], "truthbook-approved")
 
 
-    # ---- round-1 greybeard fixes
+    # ---- greybeard round-2 fixes
+    def test_house_pin_enforced_at_use_and_no_silent_repin(self):
+        pin_rules = self.root / "truthbook/_house/rules.yml"
+        orig = pin_rules.read_text()
+        pin_rules.write_text(orig + "\n# tampered\n")
+        # compile/lint refuse under a tampered pin (verify at use, not just doctor)
+        r = tb("lint", "--step", "motion", "--prompt", "Slow push-in. Avoid: no readable text.", root=self.root)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("does not match its recorded sha256", r.stderr)
+        r = tb("compile", "--step", "motion", "--brief", "subject: x", root=self.root)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("does not match its recorded sha256", r.stderr)
+        # missing pin: init refuses to recreate it silently
+        pin_rules.write_text(orig)
+        shutil.rmtree(self.root / "truthbook/_house")
+        r = tb("init", root=self.root)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("refusing to recreate", r.stderr)
+        self.assertFalse((self.root / "truthbook/_house").exists())
+
+    def test_pin_upgrade_archives_previous_pack(self):
+        r = tb("pin", "--upgrade", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        arch = list((self.root / "truthbook/_house_archive").glob("house-*"))
+        self.assertEqual(len(arch), 1)
+        self.assertTrue((arch[0] / "house.json").is_file())
+        self.assertEqual(tb("doctor", "--json", root=self.root).returncode, 0)
+
+    def test_rules_filter_by_profile_and_output_media(self):
+        pid = self._propose("rule", {
+            "id": "proj.flux-only.no-red",
+            "statement": "FLUX 3 Klein only: avoid red garments.",
+            "scope": {"kind": "model", "models": ["flux-3-klein"]},
+            "enforcement": {"type": "forbid_terms", "terms": ["red"]},
+        })
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        # applies to flux-3-klein compile
+        r = tb("compile", "--step", "visual", "--model", "flux-3-klein",
+               "--brief", "subject: a red jacket", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("proj.flux-only.no-red", r.stdout)
+        # does NOT apply to a different selected profile (gpt-image-2)
+        r = tb("compile", "--step", "visual", "--model", "gpt-image-2",
+               "--brief", json.dumps({"action": "fix the hands", "subject": "a red jacket"}), root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # house video audio ban is media-scoped: any clip output, not only step 'motion'
+        r = tb("lint", "--step", "visual", "--output", "clip",
+               "--prompt", "Slow push-in; a song plays. Avoid: no readable text.", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("house.video.no-music", r.stdout)
+        r = tb("lint", "--step", "visual", "--output", "still",
+               "--prompt", "A song plays. Avoid: no readable text.", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # conflicting --recipe / --output is refused
+        r = tb("compile", "--step", "visual", "--recipe", "still-final", "--output", "clip",
+               "--brief", "subject: x", root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("conflicts with --output", r.stderr)
+
+    def test_recipes_carry_required_canon_slots(self):
+        for p in sorted((self.root / "truthbook/_house/recipes").glob("*.yml")):
+            d = yaml.safe_load(p.read_text())
+            for slot in ("palette", "style", "scale", "continuity", "negatives"):
+                self.assertIn("{" + slot + "}", d["template"], f"{p.name}: {slot}")
+        # still-final now emits style from canon
+        pid = self._propose("fact", {"id": "style-x", "type": "style", "statement": "warm 90s film look"})
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        r = tb("compile", "--step", "visual", "--model", "gpt-image-2",
+               "--brief", json.dumps({"action": "clean up", "subject": "x"}), root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("warm 90s film look", r.stdout)
+
+    def test_compile_reads_markdown_shot_brief(self):
+        sp = self.root / "sequences/sq010/shots/sh0020/shot.json"
+        doc = json.loads(sp.read_text())
+        (sp.parent / "brief.md").write_text("Low camera, slow push-in; drag, exhale, line, wink.", encoding="utf-8")
+        doc["brief"] = {"md": "brief.md"}
+        sp.write_text(json.dumps(doc, indent=2))
+        r = tb("compile", "--step", "visual", "--shot", "sq010/sh0020", "--json", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("Low camera, slow push-in", json.loads(r.stdout)["prompt"])
+
+    def test_retract_breakdown_undoes_truthbook_gate(self):
+        self.assertEqual(qm("init", root=self.root).returncode, 0)
+        pid = self._propose("breakdown", {
+            "assets": [{"asset_id": "chr-jill", "type": "chr"}],
+            "scenes": [{"scene_id": "sc001", "assets": ["chr-jill"],
+                        "shots": [{"sequence_id": "sq001", "shot_id": "sh0001"}]}]})
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        st_path = self.root / ".qm/qm.json"
+        st = json.loads(st_path.read_text())
+        st["steps"].append({"id": "dev-breakdown", "phase": "development", "title": "Breakdown",
+                            "gate": {"kind": "truthbook-approved", "what": "breakdown"}, "needs": []})
+        st_path.write_text(json.dumps(st, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(s["dev-breakdown"]["state"], "done")  # applied batch satisfies the gate
+        # new script revision invalidates the applied batch at the gate
+        proj = json.loads((self.root / "project.json").read_text())
+        proj["script_revision"] = "v002"
+        (self.root / "project.json").write_text(json.dumps(proj, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(s["dev-breakdown"]["state"], "done")
+        self.assertIn("script 'v001'", s["dev-breakdown"].get("hint", ""))
+        proj["script_revision"] = "v001"
+        (self.root / "project.json").write_text(json.dumps(proj, indent=2))
+        r = tb("retract", pid, "--note", "wrong pass", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotIn("applied to QM", s["dev-breakdown"].get("hint", ""))
+
     def test_house_pin_is_immutable_and_verified(self):
         pin = self.root / "truthbook/_house/house.json"
         meta = json.loads((self.root / "truthbook/truthbook.json").read_text())
@@ -441,7 +550,7 @@ class TestTruthbook(unittest.TestCase):
         (self.root / "project.json").write_text(json.dumps(proj))
         r = qm("expand", "--batch", str(self.root / f"truthbook/breakdowns/{pid}.yml"), root=self.root)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("targets script", r.stderr)
+        self.assertIn("script_revision 'v001' missing/mismatched", r.stderr)
 
 
 if __name__ == "__main__":

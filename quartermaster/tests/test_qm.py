@@ -136,18 +136,18 @@ class TestQm(unittest.TestCase):
         self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
         st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         # brief/visual pass via ARK; slate has no publish (gate unmet); draft is attest
-        self.assertEqual(st["shot:sq010/sh0020:brief"]["state"], "done")
+        self.assertEqual(st["shot:sq010/sh0020:brief"]["state"], "done")  # shot-brief gate: brief + beats
         self.assertEqual(st["shot:sq010/sh0020:visual"]["state"], "done")
         self.assertEqual(st["shot:sq010/sh0020:slate"]["state"], "actionable")
-        self.assertEqual(st["shot:sq010/sh0020:motion-draft"]["state"], "actionable")
-        # motion-final's completion condition (product=picture approved) is met, but it waits on
-        # slate + motion-draft
-        self.assertEqual(st["shot:sq010/sh0020:motion-final"]["state"], "locked")
-        self.assertIn("slate", st["shot:sq010/sh0020:motion-final"]["reason"])
-        self.assertIn("motion-draft", st["shot:sq010/sh0020:motion-final"]["reason"])
-        self.assertEqual(qm("attest", "shot:sq010/sh0020:motion-draft", root=self.root).returncode, 0)
+        self.assertEqual(st["shot:sq010/sh0020:motion-draft"]["state"], "locked")
+        self.assertIn("slate", st["shot:sq010/sh0020:motion-draft"]["reason"])
         self.assertEqual(qm("cancel", "shot:sq010/sh0020:slate", "--reason", "silent fixture shot",
                             root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["shot:sq010/sh0020:motion-draft"]["state"], "actionable")
+        self.assertEqual(st["shot:sq010/sh0020:motion-final"]["state"], "locked")
+        self.assertIn("motion-draft", st["shot:sq010/sh0020:motion-final"]["reason"])
+        self.assertEqual(qm("attest", "shot:sq010/sh0020:motion-draft", root=self.root).returncode, 0)
         st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertEqual(st["shot:sq010/sh0020:motion-final"]["state"], "done")
         # stems waits on QA too
@@ -159,8 +159,9 @@ class TestQm(unittest.TestCase):
         st = load_state(self.root)
         handoff = next(s for s in st["steps"] if s["id"] == "finish:handoff")
         self.assertEqual(handoff["gate"], {"kind": "deliverable-verified", "package": "handoff"})
-        self.assertIn("scene:sc010:score", handoff["needs"])
-        self.assertIn("scene:sc010:score-sheet", handoff["needs"])
+        self.assertEqual(handoff["needs"], [])  # v1: score cues deferred from package; phase gating covers shots
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["shot:sq010/sh0020:brief"]["state"], "locked")
 
     def test_lock_until_earlier_phases_done(self):
         qm("init", root=self.root)
@@ -384,6 +385,88 @@ class TestQm(unittest.TestCase):
             self.assertIn("no ARK project root", r.stderr)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+    # ---- greybeard round-2 fixes
+    def test_optional_step_not_done_until_prerequisites_resolve(self):
+        qm("init", root=self.root)
+        self.assertEqual(qm("optional", "dev-script", "on", root=self.root).returncode, 0)
+        self.assertEqual(qm("attest", "dev-script", "--note", "signed", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        # optional does not mean done: needs dev-canon still open
+        self.assertEqual(st["dev-script"]["state"], "locked")
+        self.assertIn("dev-canon", st["dev-script"]["reason"])
+        self.assertEqual(qm("cancel", "dev-canon", "--reason", "setup", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["dev-script"]["state"], "done")
+
+    def test_shot_brief_gate_and_dev_script_revision_invalidation(self):
+        qm("init", root=self.root)
+        self.clear_dev()
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["shot:sq010/sh0020:brief"]["state"], "done")
+        sp = self.root / "sequences/sq010/shots/sh0020/shot.json"
+        orig = sp.read_text()
+        doc = json.loads(orig)
+        doc["beats"] = []
+        sp.write_text(json.dumps(doc, indent=2))
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(st["shot:sq010/sh0020:brief"]["state"], "done")
+        self.assertIn("beats empty", st["shot:sq010/sh0020:brief"].get("hint", ""))
+        doc["beats"] = [{"scene_id": "sc010", "beat_id": "bt011"}]
+        doc["brief"] = ""
+        sp.write_text(json.dumps(doc, indent=2))
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(st["shot:sq010/sh0020:brief"]["state"], "done")
+        self.assertIn("brief missing", st["shot:sq010/sh0020:brief"].get("hint", ""))
+        sp.write_text(orig)
+        # script revision invalidation of the sign-off
+        self.assertEqual(qm("reopen", "dev-script", root=self.root).returncode, 0)
+        self.assertEqual(qm("attest", "dev-script", root=self.root).returncode, 0)
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(st["dev-script"]["state"], "done")
+        pj = json.loads((self.root / "project.json").read_text())
+        pj["script_revision"] = "v002"
+        (self.root / "project.json").write_text(json.dumps(pj, indent=2))
+        st = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(st["dev-script"]["state"], "done")
+        self.assertIn("script revision changed since sign-off", st["dev-script"].get("hint", ""))
+
+    def test_expand_requires_approved_proposal_and_handoff_inventory(self):
+        qm("init", root=self.root)
+        # an unapproved batch file is refused
+        bdir = self.root / "truthbook/breakdowns"
+        bdir.mkdir(parents=True, exist_ok=True)
+        batch = {"id": "p-0099", "project_id": "example-project", "script_revision": "v001",
+                 "assets": [{"asset_id": "chr-jill", "type": "chr"}], "scenes": []}
+        (bdir / "p-0099.yml").write_text(json.dumps(batch))
+        r = qm("expand", "--batch", str(bdir / "p-0099.yml"), root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not an approved TRUTHBOOK breakdown batch", r.stderr)
+        # with approved_at but no approved proposal -> refused too
+        batch["approved_at"] = "2026-12-27T00:00:00Z"
+        (bdir / "p-0099.yml").write_text(json.dumps(batch))
+        r = qm("expand", "--batch", str(bdir / "p-0099.yml"), root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("linked proposal", r.stderr)
+        # handoff package: master+README only fails the studio-side inventory check
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("qm_mod", str(Path(__file__).resolve().parents[1] / "qm.py"))
+        qm_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(qm_mod)
+        src = self.root / "deliverables/pilot/v001"
+        dst = self.root / "deliverables/handoff/v001"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, dst)
+        d = json.loads((dst / "delivery.json").read_text())
+        d["package_id"] = "handoff"
+        d["version"] = "v001"
+        (dst / "delivery.json").write_text(json.dumps(d, indent=2))
+        ok, msg, ev = qm_mod.check_gate(self.root, {"kind": "deliverable-verified", "package": "handoff"})
+        self.assertFalse(ok)
+        self.assertIn("commissioned inventory missing", msg)
+        self.assertTrue(any("source_refs" in e or "pin" in e for e in (ev.get("errors") or [])))
 
 
 if __name__ == "__main__":

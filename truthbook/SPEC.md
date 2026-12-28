@@ -1,6 +1,6 @@
 # TRUTHBOOK — specification
 
-Status: **v0.1.1 built** (2026-12-27; core CLI/store/house pack/compile+lint, 22/22 tests); concept agreed at v0.2.
+Status: **v0.1.2 built** (2026-12-27; core CLI/store/house pack/compile+lint, 28/28 tests); concept agreed at v0.2.
 Core is headless; the studio web views are an optional enhancement (§0, §7b). Working name; earlier alias "HOUSE RULES" / "production bible".
 Owns: how we do things on this project — project soul, world canon, department rules, references with
 metadata, the instructions agents/workers execute to the generative models, and the intake → breakdown path.
@@ -89,9 +89,11 @@ Rules are versioned records with: `id`, `statement`, `rationale`, `scope`, `enfo
 
 - **Layering & precedence:** house rules (studio-wide) → project rules (`truthbook/rules.yml`). A project
   rule with the **same id REPLACES the house rule** (override); other project rules are added. Applicability
-  to a step: `scope.kind: studio` applies everywhere; `scope.kind: step` applies when the step is in
-  `scope.steps`; `scope.kind: model` when listed. Model profiles are separate data (per-model prompt style,
-  caps, forbidden terms, pose/scale guidance, pitfalls) and are NOT rule overrides.
+  to a compile/lint call: `scope.kind: studio` applies everywhere; `step{steps}` when the step matches;
+  `model{models}` only when that model profile is the selected one; `media{outputs}` only when the recipe's
+  output media matches (house video rules are media-scoped `clip`, covering any clip recipe on any step).
+  `lint --output` selects media (defaults: `motion`→clip, else still). Model profiles are separate data
+  (per-model prompt style, caps, forbidden terms, pose/scale guidance, pitfalls) and are NOT rule overrides.
 - **Canon scope:** every canon fact has `scope` — `production` (default, applies everywhere),
   `asset:<asset_id>` (only when compiling/linting that asset context), `shot:<sq>/<sh>` (only that shot).
   `compile`/`lint` filter canon facts by the context (`--asset`/`--shot`); asset-scoped facts never leak
@@ -117,12 +119,17 @@ Rules are versioned records with: `id`, `statement`, `rationale`, `scope`, `enfo
   (canon/rule amendment) or a **labelled exception** recorded in the shot brief/step note and reviewed with
   the asset verdict — the rule itself stays canon.
 - **Recipes & selection:** a recipe is `{id, version, model, steps, output, description, template, slots,
-  status}` (`output`: `still | clip | …`). `compile` selects by step key (accepting QM step ids — the part
+  status}` (`output`: `still | clip | …`). Every recipe MUST carry the canon slots `palette`, `style`,
+  `scale`, `continuity`, `negatives`. `compile` selects by step key (accepting QM step ids — the part
   after the last `:` is normalized, `motion-draft`/`motion-final` → `motion`), then narrows by `--model`
-  profile, `--output` media and `--recipe <id>`; ambiguous matches error with the candidate list. Steps
-  without a prompt recipe (`sheet`, `voice`, `brief`, `slate`, `stems`, `score`, `qa`, `handoff`,
-  `archive`) are refused with a clear message (voice is TTS, slate/stems/score are audio, brief/sheet are
-  not model prompts).
+  profile, `--output` media and `--recipe <id>` (a conflicting `--recipe`/`--output` pair is refused);
+  ambiguity errors with the candidate list. Default profile per step when none is given:
+  `sketch→flux-2-klein`, `design/visual→flux-3-klein`, `motion→minimax-h3`. Steps without a prompt recipe
+  (`sheet`, `voice`, `brief`, `slate`, `stems`, `score`, `qa`, `handoff`, `archive`) are refused with a
+  clear message (voice is TTS, slate/stems/score are audio, brief/sheet are not model prompts).
+- **Briefs:** shot `brief` may be a prose string or `{md: "<file>.md"}` — compile reads the referenced
+  markdown from the shot directory. Imported/legacy prompts must be lint-clean under the selected
+  profile/media (or carry a director-approved exception note) and be labelled with equivalent provenance.
 - **Model specificity is first-class:** each model has a profile (`kind`, `models`, `prompt_style`, `caps`,
   `forbid_terms`, `pose_guidance`, `scale_guidance`, `pitfalls`, `recipes`). Prompt optimization is keyed
   by model + step + output.

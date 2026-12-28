@@ -1,5 +1,21 @@
 # Changelog — QUARTERMASTER
 
+## Unreleased — v0.1.12 (2026-12-27, spec round-2 fixes)
+- Template `starter@0.3`: `shot:…:brief` gate `shot-brief` (brief prose/md + beats); slate described as
+  audio bed (silence/room tone allowed, required for ARK draft_pair); `motion-draft` needs visual+slate;
+  `qa` post-publish; `handoff` no needs (score cues deferred from v1 package); init/expand share step
+  builders; init adds scene-asset needs to shot visuals.
+- Derive: optional steps no longer auto-done (need own completion + prerequisites); dev-script attestation
+  stores script_revision and fails when project revision changes.
+- Gates: `truthbook-approved/breakdown` requires canonical approved batch + linked approved proposal +
+  matching project_id/current script_revision + `qm_apply=applied` + board rows present; `shot-brief` added;
+  `deliverable-verified` with package runs ARK verifier + studio-side handoff verification (inventory
+  master/stem/edit-list/readme, source pins vs ARK manifests/verdicts, per-shot motion+stems coverage).
+- Expand: canonical path + proposal link + project/script binding + template version check; scene ARK asset
+  without board rows refused; shared builders; old-template boards refused; doctor flags template mismatch.
+- `reopen` names TRUTHBOOK source (`tb retract`); board Needs-you = attest gates only.
+- Tests: 23/23.
+
 ## Unreleased — v0.1.11 (2026-12-27, spec round-1 fixes)
 - Template `starter@0.2`: adds `dev-kickoff` (truthbook-approved soul) and `dev-canon` (truthbook-approved
   canon ≥1); `dev-brief` needs dev-kickoff; `dev-script` needs dev-canon; `dev-breakdown` gate is

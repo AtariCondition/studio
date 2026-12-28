@@ -6,7 +6,7 @@ steps:
 - visual
 description: 'Final-tier edit/repair: what changes, what is preserved, framing, lighting, negatives.'
 template: '{action}. {subject}. Preserve: {preserve}. Framing: {framing}. Lighting: {lighting}. Palette:
-  {palette}. Scale: {scale}. Continuity: {continuity}. Avoid: {negatives}.'
+  {palette}. Scale: {scale}. Style: {style}. Continuity: {continuity}. Avoid: {negatives}.'
 slots:
 - subject
 - action
@@ -17,6 +17,7 @@ slots:
 - scale
 - negatives
 - continuity
+- style
 status: canon
 version: 0.1.0
 output: still

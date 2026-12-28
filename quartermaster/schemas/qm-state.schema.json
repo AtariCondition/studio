@@ -41,7 +41,7 @@
             "type": "object",
             "required": ["kind"],
             "properties": {
-              "kind": {"enum": ["attest", "ark-validated", "ark-published", "ark-approved", "file-exists", "deliverable-verified", "truthbook-approved"]},
+              "kind": {"enum": ["attest", "ark-validated", "ark-published", "ark-approved", "file-exists", "deliverable-verified", "truthbook-approved", "shot-brief"]},
               "what": {"enum": ["soul", "canon", "breakdown"]},
               "min_version": {"type": "integer", "minimum": 1},
               "package": {"type": "string"},

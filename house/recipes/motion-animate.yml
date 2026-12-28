@@ -6,7 +6,7 @@ steps:
 description: First-frame animation prompt (no audio input; model generates its own dialogue from a quoted
   line). One physical beat.
 template: '{framing}. {subject}. Action: {action}. Camera: {camera}. Setting: {setting}. Lighting: {lighting}.
-  Palette: {palette}. Scale: {scale}. {dialogue} Continuity: {continuity}. Avoid: {negatives}.'
+  Palette: {palette}. Scale: {scale}. {dialogue} Style: {style}. Continuity: {continuity}. Avoid: {negatives}.'
 slots:
 - subject
 - action
@@ -19,6 +19,7 @@ slots:
 - scale
 - negatives
 - continuity
+- style
 status: canon
 version: 0.1.0
 output: clip

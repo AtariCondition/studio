@@ -1,5 +1,20 @@
 # Changelog — TRUTHBOOK
 
+## v0.1.2 — 2026-12-27 (spec round-2 fixes)
+- House pin verified at use in `house_dir` (meta sha256/id/version vs pinned pack) — compile/lint fail on
+  tampered/missing pin; `tb init` refuses to recreate missing pin; `tb pin --upgrade` archives prior pack
+  under `_house_archive/<id>-<version>-<sha8>/`.
+- Rules applicability: studio / step{steps} / model{models} (selected profile only) / media{outputs}
+  (recipe output; `lint --output`, default inferred); project override by id retained.
+- Recipes: required canon slots palette/style/scale/continuity/negatives (style added to motion-lipsync,
+  motion-animate, still-final); `--recipe`/`--output` conflict refused; defaults documented.
+- Shot brief `{md}` markdown refs read by compile; compile event logs `output`, `lint_ok`, `lint_errors`;
+  provenance claims aligned.
+- New `tb retract <pid>` (retracted breakdown proposal/batch fails truthbook-approved breakdown).
+- House pack v0.1.2: video rules media-scoped `{kind: media, outputs: [clip]}`; recipes required slots;
+  flow.yml corrections (ARK sheets, verdict-blocked rejects, manual ARK placeholders).
+- Tests: 28/28.
+
 ## v0.1.1 — 2026-12-27 (spec round-1 fixes)
 - Immutable house pin: `tb init` never replaces existing `_house`; meta records `house.sha256`; `doctor`
   verifies version+sha; missing/mismatched pin is an error (no silent fallback); `tb pin [--upgrade]` is

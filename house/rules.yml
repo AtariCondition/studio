@@ -6,9 +6,9 @@ rules:
   rationale: 'Generated audio music is unlicensed and unusable; original score is its own deliverable.
     Verified lesson: video models happily hallucinate a music bed if you mention it.'
   scope:
-    kind: step
-    steps:
-    - motion
+    kind: media
+    outputs:
+    - clip
   enforcement:
     type: forbid_terms
     terms:
@@ -26,9 +26,9 @@ rules:
   rationale: The lip-sync model is the only route that matches the recorded cast voice; a non-lip-sync
     path leaves the mouth wrong for dialogue.
   scope:
-    kind: step
-    steps:
-    - motion
+    kind: media
+    outputs:
+    - clip
   enforcement:
     type: must
     check: lip_sync_for_dialogue
@@ -39,9 +39,9 @@ rules:
   rationale: LTX-2.5 stacking four beats (puff, hood slap, line, wink) lost the wink; H3 and LTX keep
     timing better with one clear physical beat.
   scope:
-    kind: step
-    steps:
-    - motion
+    kind: media
+    outputs:
+    - clip
   enforcement:
     type: cap
     max_physical_prop_beats: 1
@@ -53,9 +53,9 @@ rules:
   rationale: 'A lip-sync model sees the audio you hand it: an audio file that stops early leaves the model
     guessing and the mouth keeps moving. Padded 6.0 s bed fixed the H3 talk-tail.'
   scope:
-    kind: step
-    steps:
-    - motion
+    kind: media
+    outputs:
+    - clip
   enforcement:
     type: must
     check: audio_padded_to_clip
@@ -67,9 +67,9 @@ rules:
   rationale: The lip-sync model inherits whatever voice the audio carries and picks a mouth from the still;
     two faces or two voices invites the wrong-mouth failure.
   scope:
-    kind: step
-    steps:
-    - motion
+    kind: media
+    outputs:
+    - clip
   enforcement:
     type: cap
     max_speakers_per_clip: 1
@@ -125,9 +125,9 @@ rules:
   rationale: Video routes follow the first frame / reference framing; mismatched aspect crops or letterboxes
     unpredictably.
   scope:
-    kind: step
-    steps:
-    - motion
+    kind: media
+    outputs:
+    - clip
   enforcement:
     type: guidance
   status: canon

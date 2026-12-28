@@ -12,12 +12,12 @@ flow:
         - "Every project starts with a kickoff/pitch meeting (who/what/when/why/how + acts/beats)."
         - "Intake answers live as markdown/YAML in the project truthbook, never an external form."
         - "Agents propose; the director approves. Rejected proposals stay rejected."
-        - "Breakdown lands as a reviewable batch; approval expands QM + creates ARK placeholders (no silent plan growth)."
+        - "Breakdown lands as a reviewable batch bound to project + script revision; approval writes the batch and attempts QM expansion (retryable); the crew materializes ARK asset/shot placeholders and reconciles breakdown.json before ARK gates pass."
     - key: assets
-      owns: "per-asset description sheet (truthbook) -> design/reference stills (approved in ARK) -> voice takes for characters"
+      owns: "per-asset description sheet (ARK asset record: asset.json description + asset.md) -> design/reference stills (approved in ARK) -> voice takes for characters"
       assumptions:
-        - "Asset sheet descriptions come from truthbook canon + intake."
-        - "Rejected stills are tombstoned and never fed back into prompts."
+        - "Asset sheets live in ARK asset records, seeded from the approved batch/canon/intake; TRUTHBOOK keeps project truths, not sheet copies."
+        - "Rejected stills get a rejected verdict (blocked by hash for new use); ARK history is retained, never rewritten."
         - "Pre-render visuals are stills today; animatic/previz/turntable/contact-sheet types are supported later as new products + recipes keyed by output media."
     - key: shots
       owns: "shot brief -> visual keyframes -> padded audio slate -> motion draft (cheap tier) -> motion final -> QA -> stems"
