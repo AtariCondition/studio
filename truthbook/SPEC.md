@@ -1,6 +1,6 @@
 # TRUTHBOOK — specification
 
-Status: **v0.1.3 built** (2026-12-27; core CLI/store/house pack/compile+lint, 31/31 tests); concept agreed at v0.2.
+Status: **v0.1.4 built** (2026-12-28; core CLI/store/house pack/compile+lint, 31/31 tests); concept agreed at v0.2.
 Core is headless; the studio web views are an optional enhancement (§0, §7b). Working name; earlier alias "HOUSE RULES" / "production bible".
 Owns: how we do things on this project — project soul, world canon, department rules, references with
 metadata, the instructions agents/workers execute to the generative models, and the intake → breakdown path.
@@ -241,7 +241,7 @@ without breaking the book or the plan:
   recipes consume `continuity`; lint checks forbidden terms (house + project override + profile + canon
   bans; rule `region` body|full) and required negatives; provenance includes house, profile@version,
   recipe@version, canon version, project-rules version, rule ids, context, output, lint (human output
-  prints output + lint status); compile event logs the
+  prints output + lint status; `--json` returns output, lint_ok, lint_errors plus nested lint); compile event logs the
   same fields. Dry run only — no render, no spend.
 - **QM integration:** `qm expand --batch truthbook/breakdowns/p-NNNN.yml` (approved batch required; project +
   script-revision bound; validated; add-only reconciliation merging missing `needs`, union of scene assets

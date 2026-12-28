@@ -1,5 +1,11 @@
 # Changelog — TRUTHBOOK
 
+## v0.1.4 — 2026-12-28 (spec round-4 fresh-operator fixes)
+- `tb --json compile` provenance now returns `output`, `lint_ok`, `lint_errors` (spec contract), keeping
+  the nested `lint` object; tests cover the JSON fields.
+- Docs: staging/publish path and quickstart aligned (README, PRODUCTION-SPEC v0.5).
+- Tests: 31/31.
+
 ## v0.1.3 — 2026-12-28 (spec round-3 fixes)
 - `tb propose breakdown` refuses a non-current script_revision; `tb approve` refuses a breakdown batch
   whose script_revision no longer matches project current.

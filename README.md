@@ -6,9 +6,9 @@ assumptions.
 
 | Tool | Role | Status |
 |---|---|---|
-| **ARK** (`ark/`) | The kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries. *"Stored in the ark."* | **v1.0 shipped** (84 + 5 tests) |
-| **QUARTERMASTER / QM** (`quartermaster/`) | The plan — phases, steps, unlocks, progress, stalls, handoff readiness, expandable from breakdown batches. *"On the QM board."* | **v0.1.13 built** (26 tests) |
-| **TRUTHBOOK** (`truthbook/`) | The truth & how we do things — soul, world canon (incl. scale), rules, model profiles, prompt recipes, intake → breakdown batches, compile + lint. *"It's in the book."* | **v0.1.3 built** (31 tests) |
+| **ARK** (`ark/`) | The kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries. *"Stored in the ark."* | **v1.0 shipped** (84 + 6 tests) |
+| **QUARTERMASTER / QM** (`quartermaster/`) | The plan — phases, steps, unlocks, progress, stalls, handoff readiness, expandable from breakdown batches. *"On the QM board."* | **v0.1.14 built** (26 tests) |
+| **TRUTHBOOK** (`truthbook/`) | The truth & how we do things — soul, world canon (incl. scale), rules, model profiles, prompt recipes, intake → breakdown batches, compile + lint. *"It's in the book."* | **v0.1.4 built** (31 tests) |
 | **HOUSE** (`house/`) | Studio-wide best-practice pack — house rules, model profiles, prompt recipes, baseline production flow. Pinned into each project's `truthbook/_house` at init. | **v0.1.3** |
 
 - **Development rules:** [`docs/DEV-GUIDE.md`](docs/DEV-GUIDE.md) — read before writing code.
@@ -42,7 +42,7 @@ python3 run_tests.py                      # everything (scaffold + ARK + QM + TR
 # or individually:
 python3 -m unittest discover -s tests     # scaffold
 python3 ark/examples/run_tests.py         # ARK validator (84)
-python3 ark/examples/test_publish.py      # ARK publisher (5)
+python3 ark/examples/test_publish.py      # ARK publisher (6)
 cd quartermaster && python3 -m unittest discover -s tests   # QM (26)
 cd truthbook && python3 -m unittest discover -s tests       # TRUTHBOOK (31)
 ```
@@ -55,10 +55,15 @@ python3 quartermaster/qm.py --root /tmp/p init     # plan from template starter@
 python3 truthbook/tb.py    --root /tmp/p init      # book + pinned house pack
 
 python3 truthbook/tb.py --root /tmp/p intake --kickoff @notes.md
-python3 truthbook/tb.py --root /tmp/p propose soul --text "..."
+python3 truthbook/tb.py --root /tmp/p propose soul --text "..."        # prints its proposal id
 python3 truthbook/tb.py --root /tmp/p propose fact --json '{"id":"era","type":"fact","statement":"1997 SoCal"}'
-python3 truthbook/tb.py --root /tmp/p propose breakdown --file batch.yml
-python3 truthbook/tb.py --root /tmp/p approve p-0001 --note "..."   # breakdown auto-expands QM if .qm exists
+python3 quartermaster/qm.py --root /tmp/p status                       # check which approval is needed next
+# approve the ID returned by each propose command (soul then canon fact; ids increment):
+python3 truthbook/tb.py --root /tmp/p approve p-0001 --note "soul approved"
+python3 truthbook/tb.py --root /tmp/p approve p-0002 --note "canon approved"
+python3 quartermaster/qm.py --root /tmp/p attest dev-script --note "script locked"  # sign off script before breakdown
+python3 truthbook/tb.py --root /tmp/p propose breakdown --file batch.yml   # prints its id, e.g. p-0003
+python3 truthbook/tb.py --root /tmp/p approve p-0003 --note "breakdown approved"  # auto-expands QM if .qm exists
 
 python3 truthbook/tb.py --root /tmp/p compile --step motion --brief "subject: ..."
 python3 truthbook/tb.py --root /tmp/p lint --step motion --prompt "..."

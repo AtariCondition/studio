@@ -1,5 +1,13 @@
 # Changelog — QUARTERMASTER
 
+## v0.1.14 — 2026-12-28 (spec round-4 fresh-operator fixes)
+- Breakdown gate `_batch_rows_ok` also checks close-step needs derived from `_close_steps()`
+  (close:archive→finish:handoff, close:validate→close:archive).
+- Docs: ordering note (breakdown pass before materialization; dev-brief is the ARK L1 blocker),
+  legacy-board recovery procedure, first-publish path note, template refs updated.
+- ARK publisher first-publish path fixed alongside (creates publish/<step>/; checks entity record).
+- Tests: 26/26.
+
 ## v0.1.13 — 2026-12-28 (spec round-3 fixes)
 - `_verify_pin` matches delivery pin `payload_role` against ARK manifest payload `role`.
 - Breakdown gate uses `_batch_rows_ok`: full projected rows + dependency edges rechecked at gate time.

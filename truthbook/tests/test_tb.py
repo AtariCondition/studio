@@ -334,6 +334,24 @@ class TestTruthbook(unittest.TestCase):
         s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
         self.assertNotEqual(s["dev-breakdown"]["state"], "done")
         self.assertIn("missing needs", s["dev-breakdown"].get("hint", ""))
+        # restore the stems edge, then break a close edge (close:archive → finish:handoff)
+        st = json.loads(st_path.read_text())
+        for x in st["steps"]:
+            if x["id"] == "shot:sq001/sh0001:stems":
+                x["needs"] = ["shot:sq001/sh0001:motion-final", "shot:sq001/sh0001:qa"]
+            if x["id"] == "close:archive":
+                x["needs"] = []
+        st_path.write_text(json.dumps(st, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(s["dev-breakdown"]["state"], "done")
+        self.assertIn("missing needs", s["dev-breakdown"].get("hint", ""))
+        # restore close edges -> gate done again
+        for x in st["steps"]:
+            if x["id"] == "close:archive":
+                x["needs"] = ["finish:handoff"]
+        st_path.write_text(json.dumps(st, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(s["dev-breakdown"]["state"], "done")
 
     def test_breakdown_proposal_and_approval_enforce_current_revision(self):
         self.assertEqual(qm("init", root=self.root).returncode, 0)
@@ -375,6 +393,17 @@ class TestTruthbook(unittest.TestCase):
             d = yaml.safe_load((self.root / f"truthbook/_house/recipes/{name}.yml").read_text())
             self.assertIn("{setting}", d["template"], name)
             self.assertIn("setting", d["slots"], name)
+        # headless compile JSON exposes media + lint fields promised by the spec
+        self._propose("soul", {"text": "A small story."})
+        self.assertEqual(tb("approve", "p-0001", root=self.root).returncode, 0)
+        self._propose("fact", {"id": "palette", "type": "fact", "statement": "warm sunset tones"})
+        self.assertEqual(tb("approve", "p-0002", root=self.root).returncode, 0)
+        r = tb("--json", "compile", "--step", "motion", "--brief", "subject: Jill", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        data = json.loads(r.stdout)
+        self.assertEqual(data["provenance"]["output"], "clip")
+        self.assertIn("lint_ok", data["provenance"])
+        self.assertIsInstance(data["provenance"]["lint_errors"], list)
 
     def test_house_pin_enforced_at_use_and_no_silent_repin(self):
         pin_rules = self.root / "truthbook/_house/rules.yml"

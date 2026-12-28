@@ -1,5 +1,20 @@
 # Studio changelog
 
+## 2026-12-28 — PRODUCTION-SPEC v0.5 (greybeard round 4 fresh-operator fixes)
+
+- Five round-4 blockers fixed + minors; memo `docs/reviews/2026-12-27-production-spec-round4.md`,
+  notes `docs/reviews/2026-12-27-round4-fix-notes.md`.
+  - ARK publisher: checks entity record exists and creates `publish/<step>/` (first-publish path);
+    STANDARD §9 staging text aligned (stage outside publish/deliverables); publisher test 6/6.
+  - README quickstart + PRODUCTION-SPEC: explicit `--root`, approve returned IDs, script sign-off before
+    breakdown; breakdown-before-materialization ordering note (`dev-brief` is the L1 blocker).
+  - Breakdown gate close edges (`close:archive→finish:handoff`, `close:validate→close:archive`) derived
+    from shared `_close_steps()` and tested.
+  - `tb --json compile` provenance now includes `output`, `lint_ok`, `lint_errors` (plus nested lint).
+  - Minors: stale `starter@0.2` current references → `starter@0.3`; legacy-board recovery documented
+    (QM SPEC §5).
+- Tests: QM 26, TRUTHBOOK 31, ARK 84+6, scaffold 7 (154 total).
+
 ## 2026-12-28 — PRODUCTION-SPEC v0.4 (greybeard round 3 fixes)
 
 - Five round-3 blockers fixed + minors; reviewer memo `docs/reviews/2026-12-27-production-spec-round3.md`,

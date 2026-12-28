@@ -9,7 +9,8 @@ Usage:
 Options: --validator PATH (default: validate.py next to this script), --json
 
 <staging_dir> is a prepared package (manifest.json + payloads with their final filenames),
-anywhere outside publish/. The publisher, under the lineage lock + shared registry lock:
+maintained OUTSIDE publish/ and deliverables/ (e.g. a scratch folder or work/). The publisher, under
+the lineage lock + shared registry lock:
   1. allocates the next version (max of existing vNNN dirs and the product's .burned ledger),
   2. copies the staging dir to publish/<step>/<product>/.staging-publish-<id>, stamps
      manifest.version = vNNN, atomically renames it into place (no-replace),
@@ -154,14 +155,15 @@ def main() -> int:
     if a.scope == "shot":
         if not (a.sequence and a.shot):
             die("--scope shot requires --sequence and --shot")
-        pdir = root / "sequences" / a.sequence / "shots" / a.shot / "publish" / a.step / a.product
+        base = root / "sequences" / a.sequence / "shots" / a.shot
     else:
         if not a.asset:
             die("--scope asset requires --asset")
-        pdir = root / "assets" / a.asset / "publish" / a.step / a.product
-    if not pdir.parent.exists():
-        die(f"{pdir.parent}: parent publish path does not exist (scope ids wrong?)")
-    pdir.mkdir(parents=True, exist_ok=True)
+        base = root / "assets" / a.asset
+    if not base.is_dir():
+        die(f"{base.relative_to(root) if base.is_relative_to(root) else base}: target ARK record not found (create it first)")
+    pdir = base / "publish" / a.step / a.product
+    pdir.mkdir(parents=True, exist_ok=True)  # first publish on a fresh entity creates publish/<step>/
 
     # lock order: lineage lock first, then shared registry lock
     lin = Guard(pdir / ".lock")

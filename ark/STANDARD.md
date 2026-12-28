@@ -347,9 +347,11 @@ Acquire order is fixed: lineage lock first, then registry lock (never reverse; p
 deadlock). Locks are never held across provider/API calls. Lock artefacts (`.lock`,
 `.lock.guard`, `.meta-lock`) are dot entries permitted by §5.
 
-1. **Stage** (no lock needed): build the complete package in
-   `publish/<step>/<product>/.staging-<run_id>/`. Scanners ignore `.staging-*`, `.lock` and
-   `.burned` entries; a staging dir is never a version and never validates.
+1. **Stage** (no lock needed): build the complete package outside `publish/` (and outside
+   `deliverables/`), e.g. in a scratch folder or `work/`. The publisher copies it into
+   `publish/<step>/<product>/.staging-publish-<id>` under the locks before validating/committing.
+   Scanners ignore `.staging-*`, `.lock` and `.burned` entries; a staging dir is never a version and
+   never validates.
 2. **Acquire** the lineage lock, then the shared registry lock.
 3. **Allocate and finalise names BEFORE validating the committed shape**: `next = 1 + max(all
    existing vNNN dirs in the product, all numbers in its `.burned` ledger)`; rename every payload

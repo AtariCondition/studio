@@ -558,6 +558,8 @@ def _batch_rows_ok(state: dict, doc: dict) -> tuple[bool, list[str], list[str]]:
             needs(pre + "stems", [pre + "motion-final", pre + "qa"])
     for tail in ("finish:handoff", "close:archive", "close:validate"):
         has(tail)
+    for cs in _close_steps():
+        needs(cs["id"], list(cs.get("needs") or []))
     return (not missing and not edges), missing, edges
 
 

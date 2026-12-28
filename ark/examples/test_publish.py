@@ -95,6 +95,17 @@ def main() -> int:
         os.close(fd)
     case("held lineage lock → exit 3, no publish", ok5, r4.stdout + r4.stderr)
 
+    # first publish on a fresh product (no publish/<step>/ dir yet) creates the step dir itself
+    root2 = tmp / "fresh"
+    shutil.copytree(EXAMPLE, root2)
+    shutil.rmtree(root2 / "sequences/sq010/shots/sh0020/publish/motion", ignore_errors=True)
+    st4 = tmp / "stage-fresh"
+    shutil.copytree(pkgdir, st4)
+    r5 = run(str(root2), str(st4), "--scope", "shot", "--sequence", "sq010", "--shot", "sh0020",
+             "--step", "motion", "--product", "picture", "--json")
+    ok6 = r5.returncode == 0 and (root2 / "sequences/sq010/shots/sh0020/publish/motion/picture/v001/manifest.json").is_file()
+    case("first publish creates publish/<step>/ on a fresh entity", ok6, r5.stdout + r5.stderr)
+
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed")

@@ -1,4 +1,4 @@
-# Production Studio — full production spec (v0.4)
+# Production Studio — full production spec (v0.5)
 
 Working document for the cloneable per-project production spec and the studio method it runs on.
 Normative detail lives in the component specs; this document ties them into one coherent whole for a new
@@ -8,7 +8,8 @@ production, and for an agent running it with Hermes.
 - Companion guides: `README.md`, `docs/DEV-GUIDE.md`, `docs/adr/*`
 - Review history: `docs/reviews/2026-12-27-production-spec-round1.md`,
   `docs/reviews/2026-12-27-production-spec-round2.md`, `docs/reviews/2026-12-27-round3-annotations.md`,
-  `docs/reviews/2026-12-27-round3-fix-notes.md`, and the round-2 fix notes
+  `docs/reviews/2026-12-27-round3-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round4.md`,
+  `docs/reviews/2026-12-27-round4-fix-notes.md`, and the round-2 fix notes
   `docs/reviews/2026-12-27-round2-fix-notes.md` (what changed, decisions, probes to rerun).
 - Conventions: RFC 2119 style — **MUST / MUST NOT / SHOULD / MAY**.
 
@@ -104,12 +105,12 @@ minimum tree is an open item (§13). Then:
    currently on disk.
 2. `python3 truthbook/tb.py --root <project> init` — creates `truthbook/` and pins the studio house pack
    into `truthbook/_house/` (immutable; records `house {id, version, sha256}` in `truthbook.json`).
-3. Optional: `truthbook/tb.py intake --kickoff @notes.md` — writes kickoff notes/answers as markdown in
+3. Optional: `python3 truthbook/tb.py --root <project> intake --kickoff @notes.md` — writes kickoff notes/answers as markdown in
    the project.
 
 A new production MUST NOT be created without the director's go; fixtures/demos run on scratch copies.
 
-### 3.2 Development flow (in order, per template `starter@0.2`)
+### 3.2 Development flow (in order, per template `starter@0.3`)
 
 1. **Kickoff / pitch meeting** — concept, major beats/acts; who/what/when/where/why/how. The agent
    interviews; notes go to `truthbook/intake/kickoff.md`; the generated questionnaire is
@@ -137,8 +138,9 @@ A new production MUST NOT be created without the director's go; fixtures/demos r
 5. **ARK materialization** — for the approved batch the crew creates `assets/<id>/asset.json` + `asset.md`
    placeholders and `sequences/sqNNN/shots/shNNNN/shot.json` records, makes `breakdown.json` membership
    match both ways, and runs `ark/validate.py --level L1` clean before asset/shot work relies on the board.
-   QM may already hold the steps (expansion is not gated on ARK files), but a gate can only pass on clean
-   ARK state.
+   QM may already hold the steps (expansion is not gated on ARK files). `dev-breakdown` can show done/system
+   before materialization because its gate reads the approved/applied batch; `dev-brief` (ARK L1) is the
+   step that stays locked until the materialized tree validates clean and keeps later phases waiting on it.
 6. **Roster + plan** — `dev-roster`, `dev-plan` (attest). `dev-breakdown` gate (truthbook-approved
    `breakdown`) only passes for an **applied** batch.
 7. **Batches as the project moves** — new scene/entity → new breakdown batch proposal → approval →
@@ -383,7 +385,8 @@ Rule record: `id`, `statement`, `rationale`, `scope` (`studio` or `step{steps}` 
   added. Compile is dry-run (no render, no spend).
 - **Provenance:** compile prints + logs `{step, context, house id@version, profile id@version, recipe
   id@version, canon version, project_rules version, applied rule ids, output, lint_ok, lint_errors}` (event
-  log stores these, not prompt text). The ARK **run receipt** is authoritative for exact prompt text, model
+  log stores these, not prompt text); `tb --json compile` returns the same fields in `provenance` (plus the
+  nested `lint {errors, warnings}` object). The ARK **run receipt** is authoritative for exact prompt text, model
   route, params, inputs/outputs; linking truthbook provenance onto the receipt is pending (§13). No prompt
   is sent after a lint failure.
 - **Emergent rules:** failure → proposed rule with rationale/evidence → director approves → new version;

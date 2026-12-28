@@ -1,6 +1,6 @@
 # QUARTERMASTER (QM) — specification
 
-Status: **v0.1.13 built** (2026-12-27, template starter@0.3). Working name; earlier alias "FLOW". Implementation: `qm.py`
+Status: **v0.1.14 built** (2026-12-28, template starter@0.3). Working name; earlier alias "FLOW". Implementation: `qm.py`
 (stdlib CLI, `qm-state.schema.json`, fixtures tests in `tests/`).
 Owns: the production plan view — phases, steps, unlocks, progress, stalls, handoff readiness.
 Does NOT own: file rules (ARK) or project truth/rules (TRUTHBOOK).
@@ -183,7 +183,7 @@ QM schema change; ARK product allowlists still bound which product names can be 
 
 Anchored on standard production scheduling (WBS, stage gates, per-shot/asset rows, milestone/turnover
 deliverables) and ARK steps (`design|voice|visual|motion|sound|edit`) + scoping (asset/shot).
-Boards record the template version; templates evolve as versions (`starter@0.2`), never silently.
+Boards record the template version; templates evolve as versions (`starter@0.3`), never silently.
 
 | Stage | Step id | Gate | Needs |
 |---|---|---|---|
@@ -209,6 +209,11 @@ Boards record the template version; templates evolve as versions (`starter@0.2`)
 | | `finish:handoff` — handoff package (verified turnover: inventory + pins + coverage) | deliverable-verified `package: handoff` | — (phase) |
 | Close | `close:archive` — archive + scratch prune reviewed | attest | finish:handoff |
 | | `close:validate` — ARK L2 validation clean | ark-validated L2 | close:archive |
+
+**First-publish path:** stage outside `publish/`/`deliverables/`; the publisher checks the entity
+record (`asset.json`/`shot.json`) exists and creates `publish/<step>/` itself. Legacy-template board
+recovery: back up `.qm/`, remove `.qm/qm.json`, re-run `qm init` (it refuses an existing board), re-apply
+the approved batch with `tb apply <pid>`, and re-enter any director attestations.
 
 Notes: every shot that renders motion needs an audio reference (ARK v1 generated motion requires
 `provenance.draft_pair` bound to still+audio shas) — silent shots supply a padded silent/room-tone slate;

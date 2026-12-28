@@ -1215,6 +1215,7 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
         "step": step_key, "context": ctx or None, "house": rule_ver,
         "profile": prof_ver, "recipe": rec_ver, "canon": can_ver,
         "project_rules": rules_rev, "rules": used_rules,
+        "output": out_media, "lint_ok": not errors, "lint_errors": errors,
         "lint": {"errors": errors, "warnings": warnings},
     }
     append_event(root, "compile", step=step_key, profile=prof_ver, recipe=rec_ver, house=rule_ver,
