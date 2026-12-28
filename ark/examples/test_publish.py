@@ -106,6 +106,20 @@ def main() -> int:
     ok6 = r5.returncode == 0 and (root2 / "sequences/sq010/shots/sh0020/publish/motion/picture/v001/manifest.json").is_file()
     case("first publish creates publish/<step>/ on a fresh entity", ok6, r5.stdout + r5.stderr)
 
+    # second publish whose staging keeps the old _v001 payload filename: publisher renames it to the allocated version
+    st5 = tmp / "stage-stale-name"
+    shutil.copytree(pkgdir, st5)  # manifest and payload both still say v001
+    r6 = run(str(root), str(st5), "--scope", "shot", "--sequence", "sq010", "--shot", "sh0020",
+             "--step", "motion", "--product", "picture", "--json")
+    v5 = pkgdir.parent / "v005"
+    ok7 = False
+    if r6.returncode == 0 and (v5 / "manifest.json").is_file():
+        mf5 = json.loads((v5 / "manifest.json").read_text())
+        files5 = sorted(p.name for p in v5.iterdir() if p.name != "manifest.json")
+        ok7 = (mf5["version"] == "v005" and all("_v005." in f for f in files5)
+               and all((v5 / p["path"]).is_file() for p in mf5["payloads"]))
+    case("republish finalises stale _vNNN payload filename to allocated version", ok7, r6.stdout + r6.stderr)
+
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed")

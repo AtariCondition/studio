@@ -1,5 +1,13 @@
 # Changelog — ARK (kernel)
 
+## 2026-12-28 — reference publisher round-5 fixes
+- Staged package finalisation: manifests stamped to allocated version AND payload filenames carrying an old
+  `_vNNN` token renamed to `_v<allocated>` (payload paths updated; collision refused).
+- Validation runs on the exact committed shape inside a hardlinked shadow project BEFORE the allocated
+  version is exposed in the real tree; on new errors the number is burned and only staging is removed; on
+  success one no-replace rename commits the validated package.
+- Tests: 7/7 (added stale-filename republish case).
+
 ARK v1.0 was signed off in the earlier `studio-production-method` repo (private since 2026-12-27);
 this package is the canonical copy inside Production Studio.
 

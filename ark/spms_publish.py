@@ -30,11 +30,13 @@ import argparse
 import fcntl
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -113,6 +115,55 @@ class Guard:
                 self.fd = None
 
 
+def _link_or_copy(src, dst):
+    """Cheap shadow-project copy: hardlink files when possible, else copy."""
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def finalize_staged_package(tmpdir: Path, version: str) -> None:
+    """Stamp manifest version and rename payload files carrying an old _vNNN token to the allocated version."""
+    mp = tmpdir / "manifest.json"
+    manifest = json.loads(mp.read_text(encoding="utf-8"))
+    manifest["version"] = version
+    for p in manifest.get("payloads") or []:
+        if not isinstance(p, dict) or not isinstance(p.get("path"), str):
+            continue
+        rel = p["path"]
+        old = tmpdir / rel
+        if not old.is_file():
+            continue  # validator will report the missing payload
+        new_name = re.sub(r"_v\d{3}(?=\.[^.]+$)", f"_{version}", old.name)
+        if new_name != old.name:
+            new_path = old.with_name(new_name)
+            if new_path.exists():
+                raise ValueError(f"payload rename collision: {new_name}")
+            old.rename(new_path)
+            p["path"] = str(Path(rel).with_name(new_name)).replace("\\", "/")
+    mp.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def validate_candidate(validator: Path, root: Path, level: str, version: str,
+                       pdir: Path, candidate: Path) -> set[str] | None:
+    """Validate the exact committed shape in a hardlinked shadow project — the real tree never exposes vNNN."""
+    shadow_parent = Path(tempfile.mkdtemp(prefix="spms-val-"))
+    shadow = shadow_parent / "project"
+    try:
+        shutil.copytree(root, shadow, copy_function=_link_or_copy,
+                        ignore=shutil.ignore_patterns(".staging-publish-*"))
+        dest = shadow / pdir.relative_to(root) / version
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(candidate, dest, copy_function=_link_or_copy)
+        errs = run_validator(validator, shadow, level)
+        if errs is None:
+            return None
+        return {e.replace(str(shadow), str(root)) for e in errs}
+    finally:
+        shutil.rmtree(shadow_parent, ignore_errors=True)
+
+
 def run_validator(validator: Path, root: Path, level: str) -> set[str] | None:
     try:
         proc = subprocess.run([sys.executable, str(validator), str(root), "--level", level, "--json"],
@@ -184,9 +235,7 @@ def main() -> int:
         tmpdir = pdir / f".staging-publish-{secrets.token_hex(4)}"
         shutil.copytree(staging, tmpdir)
         try:
-            manifest = json.loads((tmpdir / "manifest.json").read_text())
-            manifest["version"] = version
-            (tmpdir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+            finalize_staged_package(tmpdir, version)
         except Exception as e:  # noqa: BLE001
             shutil.rmtree(tmpdir, ignore_errors=True)
             die(f"cannot prepare staged manifest: {e}", 1)
@@ -194,12 +243,15 @@ def main() -> int:
         if final.exists():  # belt-and-braces under lock
             shutil.rmtree(tmpdir, ignore_errors=True)
             die(f"{final} already exists", 1)
-        os.rename(tmpdir, final)  # one atomic no-replace rename
-        after = run_validator(validator, root, a.level)
-        new = (after or set()) - baseline if after is not None else {"validator failed to run after commit"}
+        # validate the exact committed shape before the allocated version is exposed in the real tree
+        projected = validate_candidate(validator, root, a.level, version, pdir, tmpdir)
+        if projected is None:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            die("validator failed to run on staged candidate", 1)
+        new = projected - baseline
         if new:
             append_burned(pdir, version)              # burn the number FIRST (atomic temp+rename)
-            shutil.rmtree(final, ignore_errors=True)  # then remove the rejected version dir
+            shutil.rmtree(tmpdir, ignore_errors=True)
             result = {"ok": False, "status": "rolled_back", "version": version,
                       "new_errors": sorted(new)[:20]}
             if a.json:
@@ -209,6 +261,7 @@ def main() -> int:
                 for e in sorted(new)[:20]:
                     print("  ERROR:", e)
             return 1
+        os.rename(tmpdir, final)  # one atomic no-replace rename of the validated package
         result = {"ok": True, "status": "published", "version": version,
                   "path": str((pdir / version).relative_to(root))}
         if a.json:

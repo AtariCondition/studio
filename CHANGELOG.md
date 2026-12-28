@@ -1,5 +1,18 @@
 # Studio changelog
 
+## 2026-12-28 — PRODUCTION-SPEC v0.6 (greybeard round 5 fixes)
+
+- Two round-5 blockers fixed + minor; memo `docs/reviews/2026-12-27-production-spec-round5.md`,
+  notes `docs/reviews/2026-12-27-round5-fix-notes.md`.
+  - ARK publisher finalises staged manifest + payload filenames to the allocated version, validates the
+    staged candidate at its exact committed path in a hardlinked shadow project BEFORE exposing `vNNN`
+    in the real tree, then single no-replace rename; burn/staging cleanup on rejection. Publisher 7/7
+    (new stale-filename republish test).
+  - PRODUCTION-SPEC §3.2 materialization wording corrected: `dev-brief` is actionable with L1 hint (not
+    locked) before materialization; `python3 ark/validate.py <project> --level L1` shown in all examples.
+  - README lint example lints a compiled prompt (placeholder note).
+- Tests: QM 26, TRUTHBOOK 31, ARK 84+7, scaffold 7 (155 total).
+
 ## 2026-12-28 — PRODUCTION-SPEC v0.5 (greybeard round 4 fresh-operator fixes)
 
 - Five round-4 blockers fixed + minors; memo `docs/reviews/2026-12-27-production-spec-round4.md`,

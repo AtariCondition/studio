@@ -6,7 +6,7 @@ assumptions.
 
 | Tool | Role | Status |
 |---|---|---|
-| **ARK** (`ark/`) | The kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries. *"Stored in the ark."* | **v1.0 shipped** (84 + 6 tests) |
+| **ARK** (`ark/`) | The kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries. *"Stored in the ark."* | **v1.0 shipped** (84 + 7 tests) |
 | **QUARTERMASTER / QM** (`quartermaster/`) | The plan — phases, steps, unlocks, progress, stalls, handoff readiness, expandable from breakdown batches. *"On the QM board."* | **v0.1.14 built** (26 tests) |
 | **TRUTHBOOK** (`truthbook/`) | The truth & how we do things — soul, world canon (incl. scale), rules, model profiles, prompt recipes, intake → breakdown batches, compile + lint. *"It's in the book."* | **v0.1.4 built** (31 tests) |
 | **HOUSE** (`house/`) | Studio-wide best-practice pack — house rules, model profiles, prompt recipes, baseline production flow. Pinned into each project's `truthbook/_house` at init. | **v0.1.3** |
@@ -42,7 +42,7 @@ python3 run_tests.py                      # everything (scaffold + ARK + QM + TR
 # or individually:
 python3 -m unittest discover -s tests     # scaffold
 python3 ark/examples/run_tests.py         # ARK validator (84)
-python3 ark/examples/test_publish.py      # ARK publisher (6)
+python3 ark/examples/test_publish.py      # ARK publisher (7)
 cd quartermaster && python3 -m unittest discover -s tests   # QM (26)
 cd truthbook && python3 -m unittest discover -s tests       # TRUTHBOOK (31)
 ```
@@ -66,7 +66,8 @@ python3 truthbook/tb.py --root /tmp/p propose breakdown --file batch.yml   # pri
 python3 truthbook/tb.py --root /tmp/p approve p-0003 --note "breakdown approved"  # auto-expands QM if .qm exists
 
 python3 truthbook/tb.py --root /tmp/p compile --step motion --brief "subject: ..."
-python3 truthbook/tb.py --root /tmp/p lint --step motion --prompt "..."
+# lint the compiled prompt (or pass your own real prompt — placeholder "..." correctly fails lint):
+python3 truthbook/tb.py --root /tmp/p lint --step motion --prompt "$(python3 truthbook/tb.py --root /tmp/p compile --step motion --brief 'subject: Jill' | head -1)"
 python3 quartermaster/qm.py --root /tmp/p status
 python3 quartermaster/qm.py --root /tmp/p board    # optional inline HTML board
 ```

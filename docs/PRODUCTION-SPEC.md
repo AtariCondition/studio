@@ -1,4 +1,4 @@
-# Production Studio — full production spec (v0.5)
+# Production Studio — full production spec (v0.6)
 
 Working document for the cloneable per-project production spec and the studio method it runs on.
 Normative detail lives in the component specs; this document ties them into one coherent whole for a new
@@ -9,7 +9,8 @@ production, and for an agent running it with Hermes.
 - Review history: `docs/reviews/2026-12-27-production-spec-round1.md`,
   `docs/reviews/2026-12-27-production-spec-round2.md`, `docs/reviews/2026-12-27-round3-annotations.md`,
   `docs/reviews/2026-12-27-round3-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round4.md`,
-  `docs/reviews/2026-12-27-round4-fix-notes.md`, and the round-2 fix notes
+  `docs/reviews/2026-12-27-round4-fix-notes.md`, `docs/reviews/2026-12-27-production-spec-round5.md`,
+  `docs/reviews/2026-12-27-round5-fix-notes.md`, and the round-2 fix notes
   `docs/reviews/2026-12-27-round2-fix-notes.md` (what changed, decisions, probes to rerun).
 - Conventions: RFC 2119 style — **MUST / MUST NOT / SHOULD / MAY**.
 
@@ -96,7 +97,7 @@ registries/             verdicts.json, cast.json, drafts.json (seeds in ark/seed
 deliverables/  editorial/   create when the first delivery / timeline exists
 ```
 
-(Verified against `ark/validate.py --level L1`: missing `sequences/` fails L1; a tree with the above and no
+(Verified against `ark/validate.py <project> --level L1`: missing `sequences/` fails L1; a tree with the above and no
 editorial entry validates 0 errors / 0 warnings. `entries.editorial` is only declared once a timeline
 exists.) `ark/examples/example-project` is the worked fixture, not a blank starter; a generator for this
 minimum tree is an open item (§13). Then:
@@ -137,10 +138,11 @@ A new production MUST NOT be created without the director's go; fixtures/demos r
    script_revision; boards built with an older template version are refused (re-init the board).
 5. **ARK materialization** — for the approved batch the crew creates `assets/<id>/asset.json` + `asset.md`
    placeholders and `sequences/sqNNN/shots/shNNNN/shot.json` records, makes `breakdown.json` membership
-   match both ways, and runs `ark/validate.py --level L1` clean before asset/shot work relies on the board.
+   match both ways, and runs `python3 ark/validate.py <project> --level L1` clean before asset/shot work relies on the board.
    QM may already hold the steps (expansion is not gated on ARK files). `dev-breakdown` can show done/system
-   before materialization because its gate reads the approved/applied batch; `dev-brief` (ARK L1) is the
-   step that stays locked until the materialized tree validates clean and keeps later phases waiting on it.
+   before materialization because its gate reads the approved/applied batch; `dev-brief` (gate `ark-validated`
+   L1) cannot complete yet, so it appears **actionable** with the L1 error hint and later phases stay locked
+   until the materialized tree validates clean. Run `python3 ark/validate.py <project> --level L1`.
 6. **Roster + plan** — `dev-roster`, `dev-plan` (attest). `dev-breakdown` gate (truthbook-approved
    `breakdown`) only passes for an **applied** batch.
 7. **Batches as the project moves** — new scene/entity → new breakdown batch proposal → approval →
