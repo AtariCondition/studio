@@ -9,13 +9,17 @@ Usage:
 Options: --validator PATH (default: validate.py next to this script), --json
 
 <staging_dir> is a prepared package (manifest.json + payloads with their final filenames),
-anywhere outside publish/. The publisher, under the lineage lock + shared registry lock:
+maintained OUTSIDE publish/ and deliverables/ (e.g. a scratch folder or work/). The publisher, under
+the lineage lock + shared registry lock:
   1. allocates the next version (max of existing vNNN dirs and the product's .burned ledger),
   2. copies the staging dir to publish/<step>/<product>/.staging-publish-<id>, stamps
-     manifest.version = vNNN, atomically renames it into place (no-replace),
-  3. runs the validator; if the publish introduced NEW errors it removes the version,
-     appends it to .burned (atomic, burn-before-remove ordering made safe by remove-then-validate
-     being rolled back to a burned number) and exits 1.
+     manifest.version = vNNN and renames every payload filename carrying an old _vNNN token (primary or
+     role-suffixed) to the allocated version; for a frameset it also re-versions the numbered frame files
+     and embedded frames[].path entries, recomputing the frames-manifest payload hash (the new primary
+     hash requires its own approval/provenance — never inherited),
+  3. validates the exact committed shape on a shadow copy of the project (the real tree never exposes
+     vNNN while validating); if the candidate introduced NEW errors it burns the number and removes
+     staging, exit 1; otherwise commits the validated package with one atomic no-replace rename.
 
 Locks use OS advisory whole-file locks (POSIX flock) on persistent guard files
 `publish/<step>/<product>/.lock` and `registries/.lock` (guard files are never deleted; the
@@ -27,13 +31,16 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -112,6 +119,97 @@ class Guard:
                 self.fd = None
 
 
+def _link_or_copy(src, dst):
+    """Cheap shadow-project copy: hardlink files when possible, else copy."""
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def _finalize_frameset(tmpdir: Path, payload: dict, version: str, approval: dict | None) -> None:
+    """Rewrite a frameset's frames manifest paths + numbered frame files to the allocated version.
+
+    The frames manifest is the primary payload, so its bytes/sha change when version-qualified frame paths
+    change. Update the manifest payload hash + historical approval.primary_sha256; the live verdict must be
+    re-approved for the NEW hash (never carried over from the old primary hash) — ARK §9/§16.
+    """
+    jp = tmpdir / payload["path"]
+    if not jp.is_file():
+        return
+    text = jp.read_text(encoding="utf-8")
+    try:
+        doc = json.loads(text)
+    except Exception:
+        return  # validator reports malformed frames manifest
+    for fr in doc.get("frames") or []:
+        if not isinstance(fr, dict) or not isinstance(fr.get("path"), str):
+            continue
+        old_name = fr["path"]
+        old_file = tmpdir / old_name
+        new_name = re.sub(r"_v\d{3}(?=\.\d{6}\.[a-z0-9]+$)", f"_{version}", old_name)
+        if new_name == old_name:
+            continue
+        new_file = tmpdir / new_name
+        if new_file.exists():
+            raise ValueError(f"frame rename collision: {new_name}")
+        if old_file.is_file():
+            old_file.rename(new_file)
+        text = text.replace(old_name, new_name)
+        fr["path"] = new_name
+    new_bytes = text.encode("utf-8")
+    jp.write_bytes(new_bytes)
+    payload["sha256"] = hashlib.sha256(new_bytes).hexdigest()
+    payload["bytes"] = len(new_bytes)
+    if payload.get("role") == "primary" and isinstance(approval, dict):
+        approval["primary_sha256"] = payload["sha256"]
+
+
+def finalize_staged_package(tmpdir: Path, version: str) -> None:
+    """Stamp manifest version and rename payload files carrying an old _vNNN token to the allocated version."""
+    mp = tmpdir / "manifest.json"
+    manifest = json.loads(mp.read_text(encoding="utf-8"))
+    manifest["version"] = version
+    approval = manifest.get("approval") if isinstance(manifest.get("approval"), dict) else None
+    for p in manifest.get("payloads") or []:
+        if not isinstance(p, dict) or not isinstance(p.get("path"), str):
+            continue
+        rel = p["path"]
+        old = tmpdir / rel
+        if not old.is_file():
+            continue  # validator will report the missing payload
+        # version token may be followed by the extension (primary) or a role suffix (_preview_, _frames.json)
+        new_name = re.sub(r"_v\d{3}(?=[._])", f"_{version}", old.name)
+        if new_name != old.name:
+            new_path = old.with_name(new_name)
+            if new_path.exists():
+                raise ValueError(f"payload rename collision: {new_name}")
+            old.rename(new_path)
+            p["path"] = str(Path(rel).with_name(new_name)).replace("\\", "/")
+        if isinstance(p.get("media"), dict) and p["media"].get("kind") == "frameset":
+            _finalize_frameset(tmpdir, p, version, approval)
+    mp.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def validate_candidate(validator: Path, root: Path, level: str, version: str,
+                       pdir: Path, candidate: Path) -> set[str] | None:
+    """Validate the exact committed shape in a hardlinked shadow project — the real tree never exposes vNNN."""
+    shadow_parent = Path(tempfile.mkdtemp(prefix="spms-val-"))
+    shadow = shadow_parent / "project"
+    try:
+        shutil.copytree(root, shadow, copy_function=_link_or_copy,
+                        ignore=shutil.ignore_patterns(".staging-publish-*"))
+        dest = shadow / pdir.relative_to(root) / version
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(candidate, dest, copy_function=_link_or_copy)
+        errs = run_validator(validator, shadow, level)
+        if errs is None:
+            return None
+        return {e.replace(str(shadow), str(root)) for e in errs}
+    finally:
+        shutil.rmtree(shadow_parent, ignore_errors=True)
+
+
 def run_validator(validator: Path, root: Path, level: str) -> set[str] | None:
     try:
         proc = subprocess.run([sys.executable, str(validator), str(root), "--level", level, "--json"],
@@ -154,14 +252,15 @@ def main() -> int:
     if a.scope == "shot":
         if not (a.sequence and a.shot):
             die("--scope shot requires --sequence and --shot")
-        pdir = root / "sequences" / a.sequence / "shots" / a.shot / "publish" / a.step / a.product
+        base = root / "sequences" / a.sequence / "shots" / a.shot
     else:
         if not a.asset:
             die("--scope asset requires --asset")
-        pdir = root / "assets" / a.asset / "publish" / a.step / a.product
-    if not pdir.parent.exists():
-        die(f"{pdir.parent}: parent publish path does not exist (scope ids wrong?)")
-    pdir.mkdir(parents=True, exist_ok=True)
+        base = root / "assets" / a.asset
+    if not base.is_dir():
+        die(f"{base.relative_to(root) if base.is_relative_to(root) else base}: target ARK record not found (create it first)")
+    pdir = base / "publish" / a.step / a.product
+    pdir.mkdir(parents=True, exist_ok=True)  # first publish on a fresh entity creates publish/<step>/
 
     # lock order: lineage lock first, then shared registry lock
     lin = Guard(pdir / ".lock")
@@ -182,9 +281,7 @@ def main() -> int:
         tmpdir = pdir / f".staging-publish-{secrets.token_hex(4)}"
         shutil.copytree(staging, tmpdir)
         try:
-            manifest = json.loads((tmpdir / "manifest.json").read_text())
-            manifest["version"] = version
-            (tmpdir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+            finalize_staged_package(tmpdir, version)
         except Exception as e:  # noqa: BLE001
             shutil.rmtree(tmpdir, ignore_errors=True)
             die(f"cannot prepare staged manifest: {e}", 1)
@@ -192,12 +289,15 @@ def main() -> int:
         if final.exists():  # belt-and-braces under lock
             shutil.rmtree(tmpdir, ignore_errors=True)
             die(f"{final} already exists", 1)
-        os.rename(tmpdir, final)  # one atomic no-replace rename
-        after = run_validator(validator, root, a.level)
-        new = (after or set()) - baseline if after is not None else {"validator failed to run after commit"}
+        # validate the exact committed shape before the allocated version is exposed in the real tree
+        projected = validate_candidate(validator, root, a.level, version, pdir, tmpdir)
+        if projected is None:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            die("validator failed to run on staged candidate", 1)
+        new = projected - baseline
         if new:
             append_burned(pdir, version)              # burn the number FIRST (atomic temp+rename)
-            shutil.rmtree(final, ignore_errors=True)  # then remove the rejected version dir
+            shutil.rmtree(tmpdir, ignore_errors=True)
             result = {"ok": False, "status": "rolled_back", "version": version,
                       "new_errors": sorted(new)[:20]}
             if a.json:
@@ -207,6 +307,7 @@ def main() -> int:
                 for e in sorted(new)[:20]:
                     print("  ERROR:", e)
             return 1
+        os.rename(tmpdir, final)  # one atomic no-replace rename of the validated package
         result = {"ok": True, "status": "published", "version": version,
                   "path": str((pdir / version).relative_to(root))}
         if a.json:

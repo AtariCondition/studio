@@ -29,7 +29,7 @@ class TestScaffold(unittest.TestCase):
 
     def test_layout_dirs_exist(self):
         for rel in ("ark/schemas", "ark/examples", "quartermaster/schemas", "quartermaster/tests",
-                    "truthbook/tests", "house/profiles", "house/recipes", "skills/production-method",
+                    "truthbook/tests", "house/profiles", "house/recipes", "skills/production-studio",
                     "tests"):
             self.assertTrue((STUDIO / rel).is_dir(), rel)
 

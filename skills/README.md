@@ -1,9 +1,10 @@
 # Skills (Hermes entry points)
 
-- `production-method/` — the Studio production method skill: ARK rules (file/folder anatomy, naming, work/
-  publish, verdicts, receipts, deliveries), validator/publisher scripts, adoption guide. This is the skill an
-  agent loads to run the stack from the CLI. Installed copy at `/opt/data/skills/production-method/`; this
-  repo copy is the source of truth.
-- **QM and TRUTHBOOK skills** — not written yet. Their CLI usage is documented in `quartermaster/SPEC.md` and
-  `truthbook/SPEC.md` (and the README quick start). Add a skill per hat once the specs settle; an agent can
-  already run both tools with the production-method skill + those specs.
+- `production-studio/` — the Production Studio protocol skill: ARK rules (file/folder anatomy, naming, work/
+  publish, verdicts, receipts, deliveries), QM checklist, TRUTHBOOK truth+prompts + house pack, the
+  cloneable flow, validator/publisher scripts and adoption guide. This is the skill an agent loads to run
+  a production or change the tools. Installed copy at `/opt/data/skills/production-studio/`; this repo copy
+  is the source of truth.
+- The earlier SPMS-only `production-method` skill is retired; its ARK content is bundled here under
+  `references/STANDARD.md`, `references/ADOPTION.md`, `scripts/` and `references/quartermaster.md` /
+  `references/truthbook.md`.

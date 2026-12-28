@@ -1,5 +1,16 @@
 # Studio changelog
 
+## 2026-12-28 — Production Studio protocol is the operative skill; SPMS skill removed
+
+- Installed Hermes skill is now **`production-studio`** ("Use when running a Production Studio
+  production."): ARK rules + QM + TRUTHBOOK + house pack + cloneable flow; bundles
+  `references/STANDARD.md`, `references/ADOPTION.md`, QM/TRUTHBOOK refs, and canonical scripts
+  (`validate.py`, `spms_publish.py`, `verify_delivery.py`, `schemas_bundle.py`).
+- Retired and removed the old SPMS `production-method` skill (installed copy and repo `skills/`);
+  `skills/production-studio/` is the vendored source of truth. Other skills' pointers updated to the
+  Production Studio repo; `standards-guard` plugin relabelled for Production Studio / ARK.
+- GitHub: TRUTHBOOK v0.1 (#2) and integration wiring (#4) closed as delivered; issue #8 signed off earlier.
+
 ## 2026-12-28 — Sign-off v0.8; review loop closed
 
 - Director accepted `75a5b3d` (PRODUCTION-SPEC v0.8, 158 tests). Greybeard loop closed after round 7;

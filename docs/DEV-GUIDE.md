@@ -14,7 +14,7 @@ studio/
   quartermaster/             qm.py, SPEC.md, CHANGELOG.md, schemas/, tests/
   truthbook/                 tb.py, SPEC.md, CHANGELOG.md, tests/
   house/                     studio best-practice pack: house.json, rules.yml, profiles/, recipes/, flow.yml
-  skills/                    Hermes skill entry points (production-method/)
+  skills/                    Hermes protocol skill entry points (production-studio/)
   tests/                     cross-package smoke/integration tests
 ```
 

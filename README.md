@@ -28,7 +28,7 @@ studio/
   quartermaster/  qm.py, SPEC.md, CHANGELOG.md, schemas/qm-state.schema.json, tests/test_qm.py
   truthbook/      tb.py, SPEC.md, CHANGELOG.md, tests/test_tb.py
   house/      house.json, rules.yml, profiles/, recipes/, flow.yml
-  skills/     Hermes skill entry points (production-method/)
+  skills/     Hermes protocol skill (production-studio/)
   tests/      cross-package scaffold tests
 ```
 
@@ -95,9 +95,11 @@ rules are the contract. `quartermaster/SPEC.md §0` and `truthbook/SPEC.md §0` 
 
 ## Skills
 
-`skills/production-method/` is the Hermes skill for running the stack (ARK rules, validator, publisher,
-ADOPTION). Install it with Hermes or load it directly. QM and TRUTHBOOK skills are candidates for the same
-treatment as their specs settle.
+`skills/production-studio/` is the Hermes **Production Studio protocol** skill — the operative entry point
+for running a production (ARK rules, QM checklist, TRUTHBOOK truth+prompts, house pack) and for building or
+changing the tools. It bundles `references/STANDARD.md` + `references/ADOPTION.md`, the QM/TRUTHBOOK
+references, and `scripts/` (validate.py, spms_publish.py, verify_delivery.py, schemas_bundle.py). Install it
+with Hermes or load it directly. The older SPMS `production-method` skill is retired and removed.
 
 ## License
 
