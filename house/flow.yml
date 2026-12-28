@@ -26,7 +26,7 @@ flow:
         - "Lip-sync on for dialogue; audio bed padded to full clip length; one speaker per clip; one physical prop beat per clip."
         - "No music/score/soundtrack/song in motion prompts; original score is a separate finishing step."
     - key: finishing
-      owns: "scene score cues -> handoff package (finals by scene + stems + score + shot list)"
+      owns: "scene score cues (v1: tracked sign-off, deferred from the handoff package) -> handoff package (finals by scene + stems + shot list; no score)"
     - key: close
       owns: "archive + scratch prune + ARK L2 validation"
   rules_of_thumb:

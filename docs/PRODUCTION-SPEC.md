@@ -1,4 +1,4 @@
-# Production Studio — full production spec (v0.3)
+# Production Studio — full production spec (v0.4)
 
 Working document for the cloneable per-project production spec and the studio method it runs on.
 Normative detail lives in the component specs; this document ties them into one coherent whole for a new
@@ -7,7 +7,8 @@ production, and for an agent running it with Hermes.
 - Component specs: `ark/STANDARD.md` (file rules, normative) · `quartermaster/SPEC.md` · `truthbook/SPEC.md`
 - Companion guides: `README.md`, `docs/DEV-GUIDE.md`, `docs/adr/*`
 - Review history: `docs/reviews/2026-12-27-production-spec-round1.md`,
-  `docs/reviews/2026-12-27-production-spec-round2.md`, and the round-2 fix notes
+  `docs/reviews/2026-12-27-production-spec-round2.md`, `docs/reviews/2026-12-27-round3-annotations.md`,
+  `docs/reviews/2026-12-27-round3-fix-notes.md`, and the round-2 fix notes
   `docs/reviews/2026-12-27-round2-fix-notes.md` (what changed, decisions, probes to rerun).
 - Conventions: RFC 2119 style — **MUST / MUST NOT / SHOULD / MAY**.
 
@@ -127,7 +128,8 @@ A new production MUST NOT be created without the director's go; fixtures/demos r
 4. **Breakdown pass** — draft `breakdown.json` (scenes `scNNN` with cues/beats/requirements/shots) and a
    **breakdown batch** from it: `{title?, assets:[{asset_id, type?, display_name?, description?}],
    scenes:[{scene_id, title?, assets?:[ids], shots?:[{sequence_id, shot_id}]}]}`. `tb propose breakdown`
-   validates ids/scene refs/shot refs and binds `project_id` + current `script_revision`. The director
+   validates ids/scene refs/shot refs and binds `project_id` + current `script_revision`; proposing against
+   a non-current revision or approving a batch after the revision moved is refused. The director
    approves → `truthbook/breakdowns/p-NNNN.yml` written → `qm expand` attempted (applied/failed recorded).
    `qm expand` accepts only the canonical approved file `truthbook/breakdowns/<id>.yml` whose linked
    proposal `truthbook/proposals/<id>.yml` is an approved breakdown, with matching project_id and current
@@ -181,6 +183,8 @@ Per shot (`sequences/sqNNN/shots/shNNNN/shot.json`; identity `(sequence_id, shot
    clip outputs and lint `region: full`).
 6. `qa` — **post-publish** QA of the approved motion clip (attest): picture, sync, beats; needs
    `motion-final`. Candidate review is the draft attestation; QA happens after the publish is approved.
+   The QA attestation stores the reviewed picture version + sha; a superseding publish makes QA fail
+   until re-attested.
 7. `stems` — dialogue/foley/ambience stems extraction (`sound` publish `stems`), gate `ark-approved`,
    needs `motion-final` + `qa`.
 
@@ -253,10 +257,11 @@ per product for the gate's step/product; package + approved verdict on the prima
 the manifest's recorded sha, ARK owns hash verification), `shot-brief` (`shot.json` brief non-empty —
 prose or md ref — plus non-empty beats), `deliverable-verified` (optional `package` selector; for
 `handoff` it runs ARK `verify_delivery` **plus** the studio-side inventory/source-pin/coverage check of
-§3.5), `truthbook-approved` (`soul`; `canon` ≥ `min_version`; `breakdown` = an approved breakdown proposal
+§3.5; delivery pin selector `payload_role` is matched against the ARK manifest payload field `role`),
+`truthbook-approved` (`soul`; `canon` ≥ `min_version`; `breakdown` = an approved breakdown proposal
 and batch whose canonical file is `truthbook/breakdowns/<id>.yml`, with matching project_id and **current**
-script_revision, `qm_apply.status == applied` (not `not-needed`), and whose asset/scene/shot rows are
-present on the board — rechecked at gate time).
+script_revision, `qm_apply.status == applied` (not `not-needed`), and whose **full** projected asset/scene/
+shot rows and dependency edges are present on the board — rechecked at gate time).
 
 - **Completion condition** = gate true on disk or director attest/override mark. Evidence (payload path,
   sha256, verdict by/at/note when available) is attached for system gates. Director marks are persisted
@@ -270,9 +275,12 @@ present on the board — rechecked at gate time).
 - **Successors** unblock when a step is resolved (done/cancelled/optional). An optional step is
   **not** auto-done: it needs its own completion condition + resolved prerequisites to show `done`;
   optional only means it does not block others and is excluded from denominators.
-- **Script invalidation**: `dev-script` attestation stores the script_revision it signed off; if
-  `project.json.script_revision` changes the gate stops passing until re-attested (same for breakdown gate
-  revision match, above).
+- **Script invalidation**: both the `dev-script` attestation and its `done` (override) path record the
+  live `script_revision`; if `project.json.script_revision` changes the condition stops passing until
+  re-attested (same for breakdown gate revision match, above). **Post-publish QA binding**: a
+  `shot:…:qa` attestation snapshots the approved `motion/picture` version + sha it reviewed; if a later
+  version is published, QA stops passing ("motion picture changed since QA") and stems lock again until
+  re-attested.
 - **Undo**: `reopen` clears director marks only; system-done evidence is changed at its source and
   re-derived: ARK verdict/package for ARK gates; for `truthbook-approved` — `tb retract <pid>` retracts an
   approved breakdown batch (proposal+batch marked retracted; the gate then fails), or a new approved
@@ -358,8 +366,10 @@ Rule record: `id`, `statement`, `rationale`, `scope` (`studio` or `step{steps}` 
   `prompt_style`, `caps`, `forbid_terms`, `pose_guidance`, `scale_guidance`, `pitfalls`, `recipes`);
   prompt optimization is keyed by model + step + output.
 - **Recipes:** `{id, version, model, steps, output, description, template, slots, status}`; templates use
-  `{slot}` placeholders; `output: still|clip`. Every recipe carries the required canon slots `palette`,
-  `style`, `scale`, `continuity`, `negatives`. Selection: step (accepts recipe keys or QM step ids — part
+  `{slot}` placeholders; `output: still|clip`. Every recipe is validated at selection and MUST carry the
+  canon slots `palette`, `style`, `scale`, `continuity`, `negatives`; recipes serving shot steps (`visual`,
+  `motion`) MUST also consume `{setting}` (the resolved brief). Selection: step (accepts recipe keys or QM
+  step ids — part
   after last `:`, `motion-draft`/`motion-final` → `motion`), then `--model`, `--output`, or `--recipe`;
   a conflicting `--recipe`/`--output` pair is refused; ambiguity errors with candidates. Default profile
   per step when none given: `sketch→flux-2-klein`, `design/visual→flux-3-klein`, `motion→minimax-h3`.
@@ -394,7 +404,7 @@ project/script binding happen at `tb propose`/`tb approve`; `qm expand` re-valid
 
 ## 6. House pack (baked-in assumptions)
 
-`house/` in the studio repo: `house.json` (id `house`, version `0.1.2`), `rules.yml` (10 studio rules;
+`house/` in the studio repo: `house.json` (id `house`, version `0.1.3`), `rules.yml` (10 studio rules;
 video rules are media-scoped `{kind: media, outputs: [clip]}` so they cover any clip recipe on any step),
 `profiles/` (5 model profiles: flux-3-klein, flux-2-klein, gpt-image-2, minimax-h3, ltx25; versioned),
 `recipes/` (5: still-sketch, still-edit, still-final, motion-lipsync, motion-animate; each has `version`,

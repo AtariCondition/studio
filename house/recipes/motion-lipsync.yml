@@ -5,7 +5,7 @@ steps:
 - motion
 description: 'Audio-driven lip-sync clip prompt: framing, subject, action, camera, dialogue context, look,
   scale, negatives. Audio carries the voice; prompt carries the staging.'
-template: '{framing}. {subject}. Action: {action}. Camera: {camera}. Dialogue context: "{dialogue}". Lighting:
+template: '{framing}. {subject}. Action: {action}. Setting: {setting}. Camera: {camera}. Dialogue context: "{dialogue}". Lighting:
   {lighting}. Palette: {palette}. Scale: {scale}. Style: {style}. Continuity: {continuity}. Avoid: {negatives}.'
 slots:
 - subject
@@ -19,6 +19,7 @@ slots:
 - negatives
 - continuity
 - style
+- setting
 status: canon
 version: 0.1.0
 output: clip

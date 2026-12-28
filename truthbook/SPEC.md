@@ -1,6 +1,6 @@
 # TRUTHBOOK — specification
 
-Status: **v0.1.2 built** (2026-12-27; core CLI/store/house pack/compile+lint, 28/28 tests); concept agreed at v0.2.
+Status: **v0.1.3 built** (2026-12-27; core CLI/store/house pack/compile+lint, 31/31 tests); concept agreed at v0.2.
 Core is headless; the studio web views are an optional enhancement (§0, §7b). Working name; earlier alias "HOUSE RULES" / "production bible".
 Owns: how we do things on this project — project soul, world canon, department rules, references with
 metadata, the instructions agents/workers execute to the generative models, and the intake → breakdown path.
@@ -119,8 +119,9 @@ Rules are versioned records with: `id`, `statement`, `rationale`, `scope`, `enfo
   (canon/rule amendment) or a **labelled exception** recorded in the shot brief/step note and reviewed with
   the asset verdict — the rule itself stays canon.
 - **Recipes & selection:** a recipe is `{id, version, model, steps, output, description, template, slots,
-  status}` (`output`: `still | clip | …`). Every recipe MUST carry the canon slots `palette`, `style`,
-  `scale`, `continuity`, `negatives`. `compile` selects by step key (accepting QM step ids — the part
+  `status}` (`output`: `still | clip | …`). Every recipe is validated at selection: it MUST carry the canon slots
+  `palette`, `style`, `scale`, `continuity`, `negatives`; recipes serving shot steps (`visual`, `motion`)
+  MUST also consume `{setting}` (the resolved brief). `compile` selects by step key (accepting QM step ids — the part
   after the last `:` is normalized, `motion-draft`/`motion-final` → `motion`), then narrows by `--model`
   profile, `--output` media and `--recipe <id>` (a conflicting `--recipe`/`--output` pair is refused);
   ambiguity errors with the candidate list. Default profile per step when none is given:
@@ -159,7 +160,9 @@ After the script is approved, a **breakdown pass** turns prose into structured p
   QM (`qm expand`). A failed apply is explicit and retryable: `apply_status: failed` on the proposal,
   `qm_apply: {status: failed, error}` in the batch, exit 1; `tb apply <pid>` retries. `applied` / `failed`
   / `not-needed` (no QM board) are the only statuses; `truthbook-approved/breakdown` only passes for an
-  applied (or not-needed) batch.
+  applied batch (a `not-needed`/deferred batch is not applied — run `tb apply <pid>` after `qm init`).
+  `tb propose breakdown` and `tb approve` both enforce that the batch's `script_revision` equals the
+  project's current revision at that moment (a stale batch cannot be proposed or approved).
 - **ARK materialization & validation:** the crew creates `assets/<id>/asset.json` + `asset.md` placeholders
   and the shot records (`sequences/sqNNN/shots/shNNNN/shot.json`) for the batch, reconciles
   `breakdown.json` scene/beat/shot membership both ways, and runs `ark/validate.py --level L1` before
@@ -231,20 +234,21 @@ without breaking the book or the plan:
   `gpt-image-2`, `minimax-h3`, `ltx25`), `recipes/` (`still-sketch`, `still-edit`, `still-final`,
   `motion-lipsync`, `motion-animate`; each has `version`, `output`, `continuity` slot), `flow.yml`
   (baseline production flow — descriptive only; QM's template is versioned in `qm.py`/QM SPEC §5),
-  `house.json` (id `house`, version `0.1.1`).
+  `house.json` (id `house`, version `0.1.3`).
 - **Compile + lint:** `tb compile --step S [--model P] [--recipe R | --output still|clip] [--asset ID |
   --shot SQ/SH] --brief ... [--slot k=v]` accepts recipe step keys or QM step ids; canon wins over
   brief/`--slot` for palette/style/scale; negatives + continuity merge canon-first; scope-filtered canon;
   recipes consume `continuity`; lint checks forbidden terms (house + project override + profile + canon
   bans; rule `region` body|full) and required negatives; provenance includes house, profile@version,
-  recipe@version, canon version, project-rules version, rule ids, context, lint; compile event logs the
+  recipe@version, canon version, project-rules version, rule ids, context, output, lint (human output
+  prints output + lint status); compile event logs the
   same fields. Dry run only — no render, no spend.
 - **QM integration:** `qm expand --batch truthbook/breakdowns/p-NNNN.yml` (approved batch required; project +
   script-revision bound; validated; add-only reconciliation merging missing `needs`, union of scene assets
   per shot; marks `qm_apply: applied`); `tb approve` attempts it automatically (failure → exit 1,
   `apply_status: failed`, retry `tb apply`); gate `truthbook-approved` (`soul` | `canon` | `breakdown`;
-  breakdown requires applied/not-needed).
-- **Tests:** `truthbook/tests/test_tb.py` — 22/22; `quartermaster/tests/test_qm.py` — 20/20.
+  breakdown requires an applied batch — not `not-needed`; full projected rows + edges rechecked).
+- **Tests:** `truthbook/tests/test_tb.py` — 31/31; `quartermaster/tests/test_qm.py` — 26/26.
 - **Open items (not built, optional/next):** studio.lucasai.fyi views/forms/tabs (issue #7); ARK
   placeholder creation from a batch (crew does it by hand; now specified in §6); per-asset sheet entries as
   truthbook facts (sheets live in ARK asset records); linking truthbook provenance onto ARK run receipts;

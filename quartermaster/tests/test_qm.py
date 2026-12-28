@@ -387,7 +387,120 @@ class TestQm(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-    # ---- greybeard round-2 fixes
+    # ---- greybeard round-3 fixes
+    def test_verify_pin_role_hash_verdict_and_valid_handoff(self):
+        qm("init", root=self.root)
+        import hashlib
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("qm_mod", str(Path(__file__).resolve().parents[1] / "qm.py"))
+        qm_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(qm_mod)
+        src_dir = self.root / "sequences/sq010/shots/sh0020/publish/motion/picture/v001"
+        mf = json.loads((src_dir / "manifest.json").read_text())
+        prim = next(p for p in mf["payloads"] if p.get("role") == "primary")
+        sha = prim["sha256"]
+        ref = {"scope": "shot", "sequence_id": "sq010", "shot_id": "sh0020",
+               "step": "motion", "product": "picture", "version": "v001"}
+        pin = {"ref": ref, "payload_role": "primary", "sha256": sha}
+        self.assertEqual(qm_mod._verify_pin(self.root, pin, "valid"), [])
+        self.assertTrue(qm_mod._verify_pin(self.root, dict(pin, sha256="0" * 64), "badsha"))
+        self.assertTrue(qm_mod._verify_pin(self.root, dict(pin, payload_role="aux"), "badrole"))
+        self.assertTrue(qm_mod._verify_pin(self.root, dict(pin, ref=dict(ref, version="v009")), "missing"))
+        # a complete handoff package passes the studio-side turnover check
+        src = self.root / "deliverables/pilot/v001"
+        dst = self.root / "deliverables/handoff/v001"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, dst)
+        d = json.loads((dst / "delivery.json").read_text())
+        d["package_id"], d["version"] = "handoff", "v001"
+        stem_bytes = b"RIFF0000WAVEfmt "
+        stem_sha = hashlib.sha256(stem_bytes).hexdigest()
+        (dst / "stem.wav").write_bytes(stem_bytes)
+        (dst / "shotlist.md").write_text("# shot list\n")
+        edit_sha = hashlib.sha256((dst / "shotlist.md").read_bytes()).hexdigest()
+        # a published stems package + approved verdict so the stems source pin can resolve
+        sp = self.root / "sequences/sq010/shots/sh0020/publish/sound/stems/v001"
+        sp.mkdir(parents=True, exist_ok=True)
+        (sp / "stem.wav").write_bytes(stem_bytes)
+        (sp / "manifest.json").write_text(json.dumps({
+            "payloads": [{"path": "stem.wav", "role": "primary", "sha256": stem_sha, "bytes": len(stem_bytes)}]}))
+        vp = self.root / "registries/verdicts.json"
+        v = json.loads(vp.read_text())
+        v["entries"][stem_sha] = {"verdict": "approved", "by": "director", "at": "2026-12-27T00:00:00Z", "note": "ok"}
+        vp.write_text(json.dumps(v, indent=2))
+        edit_pin = {"ref": ref, "payload_role": "primary", "sha256": sha, "operation": "copy"}
+        d["contents"].append({"path": "stem.wav", "role": "stem", "sha256": stem_sha, "bytes": len(stem_bytes),
+                              "mime": "audio/wav", "description": "stems", "source": [edit_pin]})
+        d["contents"].append({"path": "shotlist.md", "role": "edit-list", "sha256": edit_sha,
+                              "bytes": (dst / "shotlist.md").stat().st_size, "mime": "text/markdown",
+                              "description": "shot list", "source": [edit_pin]})
+        d["source_refs"].append({"ref": {"scope": "shot", "sequence_id": "sq010", "shot_id": "sh0020",
+                                         "step": "sound", "product": "stems", "version": "v001"},
+                                 "payload_role": "primary", "sha256": stem_sha})
+        (dst / "delivery.json").write_text(json.dumps(d, indent=2))
+        ok, msg, ev = qm_mod.check_gate(self.root, {"kind": "deliverable-verified", "package": "handoff"})
+        self.assertTrue(ok, msg)
+        # flipping just the stems source pin hash fails that pin and the gate
+        d["source_refs"][-1]["sha256"] = "1" * 64
+        (dst / "delivery.json").write_text(json.dumps(d, indent=2))
+        ok, msg, ev = qm_mod.check_gate(self.root, {"kind": "deliverable-verified", "package": "handoff"})
+        self.assertFalse(ok)
+        self.assertIn("source_refs", msg)
+
+    def test_dev_script_signoff_schema_doctor_and_done_path(self):
+        qm("init", root=self.root)
+        self.clear_dev(keep=("dev-script",))
+        self.assertEqual(qm("attest", "dev-script", "--note", "ok", root=self.root).returncode, 0)
+        r = qm("--json", "doctor", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # done override path records the revision too and validates schema/doctor
+        st = json.loads((self.root / ".qm/qm.json").read_text())
+        self.assertEqual(st["steps"][3]["attest"]["script_revision"], "v001")
+        self.assertEqual(qm("reopen", "dev-script", root=self.root).returncode, 0)
+        self.assertEqual(qm("done", "dev-script", "--note", "override", root=self.root).returncode, 0)
+        st = json.loads((self.root / ".qm/qm.json").read_text())
+        ds = next(s for s in st["steps"] if s["id"] == "dev-script")
+        # `done` on an attest gate takes the same revision-aware write path
+        self.assertEqual(ds["attest"]["script_revision"], "v001")
+        self.assertEqual(qm("--json", "doctor", root=self.root).returncode, 0)
+        pj = json.loads((self.root / "project.json").read_text())
+        pj["script_revision"] = "v002"
+        (self.root / "project.json").write_text(json.dumps(pj, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(s["dev-script"]["state"], "done")
+        self.assertIn("script revision changed", s["dev-script"].get("hint", ""))
+
+    def test_post_publish_qa_bound_to_reviewed_picture_version(self):
+        qm("init", root=self.root)
+        self.clear_dev()
+        self.assertEqual(qm("attest", "asset:chr-ava:sheet", root=self.root).returncode, 0)
+        self.assertEqual(qm("cancel", "shot:sq010/sh0020:slate", "--reason", "setup", root=self.root).returncode, 0)
+        self.assertEqual(qm("attest", "shot:sq010/sh0020:motion-draft", root=self.root).returncode, 0)
+        self.assertEqual(qm("attest", "shot:sq010/sh0020:qa", "--note", "looks good", root=self.root).returncode, 0)
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(s["shot:sq010/sh0020:qa"]["state"], "done")
+        st = json.loads((self.root / ".qm/qm.json").read_text())
+        qa = next(x for x in st["steps"] if x["id"] == "shot:sq010/sh0020:qa")
+        self.assertEqual(qa["attest"]["reviewed_motion"]["version"], "v001")
+        # publish a v002 of the same motion/picture: QA must stop passing until re-attested
+        pdir = self.root / "sequences/sq010/shots/sh0020/publish/motion/picture"
+        v1 = pdir / "v001"
+        v2 = pdir / "v002"
+        shutil.copytree(v1, v2)
+        old_file = next(f for f in v2.iterdir() if f.suffix == ".mp4")
+        new_name = old_file.name.replace("_v001.mp4", "_v002.mp4")
+        old_file.rename(v2 / new_name)
+        mf = json.loads((v2 / "manifest.json").read_text())
+        mf["version"] = "v002"
+        for p in mf.get("payloads", []):
+            p["path"] = new_name
+        (v2 / "manifest.json").write_text(json.dumps(mf, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(s["shot:sq010/sh0020:qa"]["state"], "done")
+        self.assertIn("motion picture changed since QA", s["shot:sq010/sh0020:qa"].get("hint", ""))
+        self.assertEqual(s["shot:sq010/sh0020:stems"]["state"], "locked")
+        self.assertIn("qa", s["shot:sq010/sh0020:stems"]["reason"])
+
     def test_optional_step_not_done_until_prerequisites_resolve(self):
         qm("init", root=self.root)
         self.assertEqual(qm("optional", "dev-script", "on", root=self.root).returncode, 0)

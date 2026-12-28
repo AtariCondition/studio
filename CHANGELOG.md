@@ -1,5 +1,20 @@
 # Studio changelog
 
+## 2026-12-28 — PRODUCTION-SPEC v0.4 (greybeard round 3 fixes)
+
+- Five round-3 blockers fixed + minors; reviewer memo `docs/reviews/2026-12-27-production-spec-round3.md`,
+  fix notes `docs/reviews/2026-12-27-round3-fix-notes.md`, annotation map
+  `docs/reviews/2026-12-27-round3-annotations.md` applied as code comments (comments only).
+  - Handoff source pins matched against ARK manifest payload field `role` (was `payload_role`); valid
+    handoff test added.
+  - Breakdown gate re-checks full projected rows + dependency edges; TB refuses propose/approve at stale
+    script revision; `not-needed` not accepted (spec wording fixed).
+  - One revision-aware sign-off write path for `dev-script` (attest + done) with schema fields; doctor clean.
+  - QA attestation snapshots reviewed motion/picture version + sha; superseding publish re-locks QA/stems.
+  - Recipes validated at selection: required canon slots + `{setting}` for shot-serving recipes; shipped
+    motion-lipsync/still-final consume setting; compile output prints output/lint. House v0.1.3.
+- Tests: QM 26, TRUTHBOOK 31, ARK 84+5, scaffold 7 (153 total).
+
 ## 2026-12-27 — PRODUCTION-SPEC v0.3 (greybeard round 2 fixes)
 
 - All 6 round-2 blockers fixed + minors; methodology notes for review in

@@ -177,6 +177,8 @@ def _asset_steps(aid: str, typ: str) -> list[dict]:
 
 
 def _shot_steps(sq: str, shid: str, assets_needed: list[str]) -> list[dict]:
+    # Silence still supplies the audio input in ARK's still/audio draft pair. Draft review precedes final;
+    # QA reviews the approved publish before extraction (Production §3.4; ARK §8).
     pre = f"shot:{sq}/{shid}"
     base = {"scope": "shot", "sequence_id": sq, "shot_id": shid}
     return [
@@ -256,6 +258,8 @@ def project_steps(ent: dict) -> list[dict]:
         aid = a["asset_id"]
         steps += _asset_steps(aid, a.get("type") or aid.split("-", 1)[0])
     # scene -> asset map (breakdown requirements), union per shot across scenes citing it
+    # A shot can belong to more than one scene; all scenes contribute asset sheet/design prerequisites
+    # before the shared shot builder runs (Production §§3.4, 4.3).
     scene_assets = {sc["scene_id"]: list(sc.get("assets") or []) for sc in ent.get("scenes", [])}
     shot_assets: dict[tuple[str, str], set[str]] = {}
     for sc in ent.get("scenes", []):
@@ -341,6 +345,8 @@ def _publish_base(root: Path, gate: dict) -> Path | None:
 
 
 def _package_approved(root: Path, pkgdir: Path, require_approved: bool) -> tuple[bool, str, dict]:
+    # A superseding version must prove its own approval. Read the manifest's primary hash and the live
+    # verdict; ARK owns payload hashing (Production §4.4; QM §4).
     ev: dict = {"package": pkgdir.relative_to(root).as_posix()}
     mf = pkgdir / "manifest.json"
     if not mf.is_file():
@@ -407,9 +413,10 @@ def _verify_pin(root: Path, pin: dict, where: str) -> list[str]:
     except Exception as e:
         return [f"{where}: manifest unreadable: {e}"]
     payloads = [p for p in (mf.get("payloads") or []) if isinstance(p, dict)]
-    match = next((p for p in payloads if p.get("payload_role") == role and p.get("sha256") == sha), None)
+    # delivery pins call the selector payload_role; ARK manifest payloads call it role
+    match = next((p for p in payloads if p.get("role") == role and p.get("sha256") == sha), None)
     if match is None:
-        errs.append(f"{where}: sha {str(sha)[:12]}… not found as payload_role={role} in {mp.relative_to(root)}")
+        errs.append(f"{where}: sha {str(sha)[:12]}… not found as role={role} in {mp.relative_to(root)}")
     elif not _verdict_approved(root, str(sha)):
         errs.append(f"{where}: referenced payload {str(sha)[:12]}… has no approved verdict")
     return errs
@@ -417,6 +424,8 @@ def _verify_pin(root: Path, pin: dict, where: str) -> list[str]:
 
 def _verify_handoff(root: Path, ddir: Path, pkg: str, vdir: Path) -> tuple[bool, str, dict]:
     """Studio-side turnover verification: commissioned inventory + every source pin checked against ARK."""
+    # The recipient verifier knows only the folder. Editor readiness also depends on commissioned roles,
+    # live project pins and per-shot picture/stem coverage (Production §3.5; ARK §13).
     dpath = vdir / "delivery.json"
     if not dpath.is_file():
         return False, f"delivery package '{pkg}' {vdir.name} has no delivery.json", {}
@@ -473,6 +482,85 @@ def _verify_handoff(root: Path, ddir: Path, pkg: str, vdir: Path) -> tuple[bool,
          "contents": len(contents), "source_refs": len(refs)}
 
 
+def _project_script_rev(root: Path) -> str | None:
+    try:
+        return json.loads((root / "project.json").read_text(encoding="utf-8")).get("script_revision")
+    except Exception:
+        return None
+
+
+def _motion_picture_snapshot(root: Path, seq: str, sh: str) -> tuple[bool, str, dict]:
+    """Latest approved motion/picture evidence for a shot (used to bind post-publish QA)."""
+    g = {"kind": "ark-approved", "scope": "shot", "sequence_id": seq, "shot_id": sh,
+         "step": "motion", "product": "picture"}
+    ok, msg, ev = check_gate(root, g)
+    snap = {k: ev.get(k) for k in ("package", "version", "product", "sha256", "payload") if ev.get(k) is not None}
+    return ok, msg, snap
+
+
+def _batch_rows_ok(state: dict, doc: dict) -> tuple[bool, list[str], list[str]]:
+    """Re-check the full projected rows + dependency edges for an approved breakdown batch on the board."""
+    by_id = {s.get("id"): s for s in state.get("steps", []) if isinstance(s, dict)}
+    missing: list[str] = []
+    edges: list[str] = []
+
+    def has(sid: str) -> bool:
+        if sid not in by_id:
+            missing.append(sid)
+            return False
+        return True
+
+    def needs(sid: str, deps: list[str], optional: bool = False) -> None:
+        s = by_id.get(sid)
+        if not s:
+            return
+        have = set(s.get("needs") or [])
+        for d in deps:
+            if d not in have and (not optional or d in by_id):
+                edges.append(f"{sid} needs {d}")
+
+    batch_assets = {}
+    for a in (doc.get("assets") or []):
+        if isinstance(a, dict) and a.get("asset_id"):
+            aid = str(a["asset_id"])
+            batch_assets[aid] = a.get("type") or aid.split("-", 1)[0]
+    for aid, typ in batch_assets.items():
+        has(f"asset:{aid}:sheet")
+        has(f"asset:{aid}:design")
+        needs(f"asset:{aid}:design", [f"asset:{aid}:sheet"])
+        if typ == "chr":
+            has(f"asset:{aid}:voice")
+            needs(f"asset:{aid}:voice", [f"asset:{aid}:sheet"])
+    for sc in (doc.get("scenes") or []):
+        if not isinstance(sc, dict) or not sc.get("scene_id"):
+            continue
+        scid = str(sc["scene_id"])
+        has(f"scene:{scid}:score-sheet")
+        has(f"scene:{scid}:score")
+        needs(f"scene:{scid}:score", [f"scene:{scid}:score-sheet"])
+        sc_assets = [x for x in (sc.get("assets") or []) if isinstance(x, str)]
+        for ref in sc_assets:
+            if ref not in batch_assets:
+                has(f"asset:{ref}:sheet")
+                has(f"asset:{ref}:design")
+        for sh in (sc.get("shots") or []):
+            if not isinstance(sh, dict):
+                continue
+            pre = f"shot:{sh.get('sequence_id')}/{sh.get('shot_id')}:"
+            for step in ("brief", "visual", "slate", "motion-draft", "motion-final", "qa", "stems"):
+                has(pre + step)
+            vis_deps = [pre + "brief"] + [f"asset:{x}:{k}" for x in sc_assets for k in ("sheet", "design")]
+            needs(pre + "visual", vis_deps)
+            needs(pre + "slate", [pre + "brief"])
+            needs(pre + "motion-draft", [pre + "visual", pre + "slate"])
+            needs(pre + "motion-final", [pre + "visual", pre + "slate", pre + "motion-draft"])
+            needs(pre + "qa", [pre + "motion-final"])
+            needs(pre + "stems", [pre + "motion-final", pre + "qa"])
+    for tail in ("finish:handoff", "close:archive", "close:validate"):
+        has(tail)
+    return (not missing and not edges), missing, edges
+
+
 def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, str, dict]:
     """Evaluate a non-attest gate against ARK on disk. Read-only. Returns (ok, message, evidence)."""
     kind = (gate or {}).get("kind")
@@ -511,6 +599,8 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
             last, last_ev = msg, ev
         return False, last, last_ev
     if kind == "shot-brief":
+        # Whole-project L1 does not prove this shot has a usable brief or any beat references; inspect the
+        # shot record and resolve Markdown beside it (Production §3.4).
         seq, sh = gate.get("sequence_id"), gate.get("shot_id")
         sp = root / "sequences" / str(seq) / "shots" / str(sh) / "shot.json"
         if not sp.is_file():
@@ -553,6 +643,8 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
             return ok, (f"canon v{v}" if ok else f"canon v{v} < required v{m}"), \
                 {"truthbook": "truthbook/truthbook.json", "what": "canon", "version": v, "required": m}
         if what == "breakdown":
+            # An approval from another script, a not-needed batch, or an applied record without its QM
+            # rows doesn't prove the current plan is on the board (Production §4.4).
             bdir = root / "truthbook" / "breakdowns"
             fs = sorted(p for p in bdir.glob("*.yml")) if bdir.is_dir() else []
             pdir = root / "truthbook" / "proposals"
@@ -603,29 +695,20 @@ def check_gate(root: Path, gate: dict, step: dict | None = None) -> tuple[bool, 
                 if app.get("status") != "applied":
                     problems.append(f"{bid}: qm_apply={app.get('status') or 'missing'}")
                     continue
-                # re-check evidence on the board: the batch's asset/scene/shot rows must exist
+                # re-check live evidence on the board: full projected rows + dependency edges
                 try:
                     state = json.loads((root / ".qm" / "qm.json").read_text(encoding="utf-8"))
-                    ids = {s.get("id") for s in state.get("steps", []) if isinstance(s, dict)}
                 except Exception:
                     problems.append("qm board unreadable")
                     continue
-                missing = []
-                for a in (doc.get("assets") or []):
-                    aid = a.get("asset_id") if isinstance(a, dict) else None
-                    if aid and f"asset:{aid}:sheet" not in ids:
-                        missing.append(f"asset:{aid}:sheet")
-                for sc in (doc.get("scenes") or []):
-                    scid = sc.get("scene_id") if isinstance(sc, dict) else None
-                    if scid and f"scene:{scid}:score" not in ids:
-                        missing.append(f"scene:{scid}:score")
-                    for sh in ((sc.get("shots") or []) if isinstance(sc, dict) else []):
-                        if isinstance(sh, dict):
-                            pre = f"shot:{sh.get('sequence_id')}/{sh.get('shot_id')}:"
-                            if pre + "visual" not in ids:
-                                missing.append(pre + "visual")
-                if missing:
-                    problems.append(f"{bid}: board missing rows {missing[:3]}")
+                rows_ok, missing, edges = _batch_rows_ok(state, doc)
+                if not rows_ok:
+                    bits = []
+                    if missing:
+                        bits.append(f"missing rows {missing[:3]}")
+                    if edges:
+                        bits.append(f"missing needs {edges[:3]}")
+                    problems.append(f"{bid}: board " + "; ".join(bits))
                     continue
                 ok_batch = (p, doc)
             if ok_batch:
@@ -771,18 +854,36 @@ def derive(root: Path, state: dict) -> dict:
     for s in state["steps"]:
         g = s.get("gate") or {}
         if g.get("kind") == "attest":
-            ok = bool(s.get("attest"))
+            rec = s.get("attest") or s.get("done_override")
+            ok = bool(rec)
             msg = "attested" if ok else "awaiting your sign-off"
+            ev = {}
             if ok and s["id"] == "dev-script":
-                try:
-                    cur_rev = json.loads((root / "project.json").read_text(encoding="utf-8")).get("script_revision")
-                except Exception:
-                    cur_rev = None
-                att_rev = (s.get("attest") or {}).get("script_revision")
+                # Re-read the live script revision: an attestation about the old cut of the script is not
+                # approval of its replacement (Production §§3.2, 4.4).
+                cur_rev = _project_script_rev(root)
+                att_rev = rec.get("script_revision")
                 if cur_rev and att_rev != cur_rev:
                     ok = False
                     msg = f"script revision changed since sign-off (attested {att_rev or '?'}, current {cur_rev}) — re-attest"
-            gate_cache[s["id"]] = {"ok": ok, "msg": msg, "ev": {} if ok else {"why": msg}}
+            if ok and s["id"].startswith("shot:") and s["id"].endswith(":qa"):
+                mid = s["id"][len("shot:"):-len(":qa")]
+                if "/" in mid:
+                    sq, sh = mid.split("/", 1)
+                    cur_ok, cur_msg, cur_snap = _motion_picture_snapshot(root, sq, sh)
+                    reviewed = rec.get("reviewed_motion") or {}
+                    if not cur_ok:
+                        ok = False
+                        msg = f"no approved motion/picture to QA yet ({cur_msg})"
+                    elif (reviewed.get("version") != cur_snap.get("version") or
+                          reviewed.get("sha256") != cur_snap.get("sha256")):
+                        ok = False
+                        msg = (f"motion picture changed since QA (reviewed "
+                               f"{reviewed.get('version') or '?'}; current {cur_snap.get('version') or '?'}) — re-attest")
+                    else:
+                        msg = f"post-publish QA attested for motion/picture {cur_snap.get('version')}"
+                        ev = {"reviewed_motion": reviewed}
+            gate_cache[s["id"]] = {"ok": ok, "msg": msg, "ev": ev if ok else {"why": msg}}
         else:
             ok, msg, ev = check_gate(root, g, s)
             gate_cache[s["id"]] = {"ok": ok, "msg": msg, "ev": ev}
@@ -795,6 +896,10 @@ def derive(root: Path, state: dict) -> dict:
         if s.get("cancelled"):
             return False
         if s.get("done_override"):
+            if s["id"] == "dev-script":
+                cur_rev = _project_script_rev(root)
+                if cur_rev and (s["done_override"] or {}).get("script_revision") != cur_rev:
+                    return False
             return True
         return bool(gate_cache[s["id"]]["ok"])
 
@@ -816,6 +921,8 @@ def derive(root: Path, state: dict) -> dict:
 
     # resolution for blocking/successors: cancelled counts; optional never blocks; done counts only when
     # its own prerequisites hold (fixed point over the needs/phase DAG)
+    # A passing gate or early director mark is only a completion condition. Iterate over earlier-phase
+    # and explicit dependencies so row order cannot decide which steps count (QM §4b).
     resolved_ids: set[str] = set(cancelled_ids) | set(optional_ids)
     changed = True
     while changed:
@@ -841,6 +948,9 @@ def derive(root: Path, state: dict) -> dict:
                                           "at": c.get("at"), "note": c.get("reason", "")}}
             continue
         if will_be_done(s) and not prereq_reasons(s, resolved_ids):
+            # Successor resolution and row completion answer different questions. Optional rows don't
+            # block or count toward required progress, but still need their own evidence and
+            # prerequisites to show done (QM §4b).
             if s.get("done_override"):
                 d = s["done_override"]
                 status[sid] = {"state": "done", "how": "override",
@@ -1314,16 +1424,28 @@ def cmd_next(root: Path, as_json: bool) -> int:
 
 
 def _record_marker(root: Path, state: dict, sid: str, kind: str, fields: dict) -> None:
+    # One revision-aware write path: both attest and done override record the live script revision for
+    # dev-script, and QA attestations snapshot the motion/picture version+sha they reviewed (Production §4.4).
     s = step_by_id(state, sid)
+    rec = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
+    if sid == "dev-script":
+        rev = _project_script_rev(root)
+        if rev:
+            rec["script_revision"] = rev
+    if sid.startswith("shot:") and sid.endswith(":qa"):
+        mid = sid[len("shot:"):-len(":qa")]
+        if "/" in mid:
+            sq, sh = mid.split("/", 1)
+            ok, msg, snap = _motion_picture_snapshot(root, sq, sh)
+            if not ok:
+                raise QmError(f"{sid}: cannot record QA — {msg}", 1)
+            rec["reviewed_motion"] = snap
     if kind == "attest":
         if (s.get("gate") or {}).get("kind") != "attest":
             raise QmError(f"{sid}: gate is {(s.get('gate') or {}).get('kind')!r}, not attest — use `qm done {sid}` to override", 2)
-        rec = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
-        if "script_revision" in fields:
-            rec["script_revision"] = fields["script_revision"]
         s["attest"] = rec
     elif kind == "done":
-        s["done_override"] = {"by": "director", "at": now_iso(), "note": fields.get("note") or ""}
+        s["done_override"] = rec
     append_event(root, kind, step=sid, note=fields.get("note", ""))
     save_state(root, state)
 
@@ -1331,13 +1453,7 @@ def _record_marker(root: Path, state: dict, sid: str, kind: str, fields: dict) -
 def cmd_attest(root: Path, sid: str, note: str | None) -> int:
     with StateLock(root):
         state = load_state(root)
-        fields = {"note": note or ""}
-        if sid == "dev-script":
-            try:
-                fields["script_revision"] = json.loads((root / "project.json").read_text(encoding="utf-8")).get("script_revision")
-            except Exception:
-                fields["script_revision"] = None
-        _record_marker(root, state, sid, "attest", fields)
+        _record_marker(root, state, sid, "attest", {"note": note or ""})
         d = derive(root, state)
     print(f"attested {sid} ({d['status'][sid]['state']}) — {d['banner']}")
     return 0
@@ -1422,6 +1538,8 @@ def cmd_reopen(root: Path, sid: str) -> int:
 
 def cmd_expand(root: Path, batch_path: str) -> int:
     """Expand/reconcile QM from an APPROVED TRUTHBOOK breakdown batch (canonical, bound, validated)."""
+    # An approved plan belongs to one project/script; template matching keeps its rows from mixing gate
+    # contracts (Production §3.2; QM §4c).
     if not (root / ".qm" / "qm.json").is_file():
         raise QmError(f"{root}: no QM board yet — run `qm init` first", 2)
     bp = Path(batch_path)
@@ -1511,6 +1629,8 @@ def cmd_expand(root: Path, batch_path: str) -> int:
         base_note = f"from breakdown {bid}"
 
         def add_many(steps: list[dict]) -> None:
+            # Merge missing needs by stable step ID; replacing an existing row would discard director
+            # choices, and removing edges would change past planning decisions (QM §4c).
             nonlocal skipped
             for step in steps:
                 sid = step["id"]

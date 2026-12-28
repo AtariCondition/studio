@@ -1,5 +1,14 @@
 # Changelog — QUARTERMASTER
 
+## v0.1.13 — 2026-12-28 (spec round-3 fixes)
+- `_verify_pin` matches delivery pin `payload_role` against ARK manifest payload `role`.
+- Breakdown gate uses `_batch_rows_ok`: full projected rows + dependency edges rechecked at gate time.
+- Single revision-aware marker path: dev-script attest + done store `script_revision`; QA attest snapshots
+  approved motion/picture version+sha (`reviewed_motion`); derive fails QA when picture changes; schema
+  allows these fields.
+- Board/needs comments from round-3 annotation map added (comments only).
+- Tests: 26/26.
+
 ## Unreleased — v0.1.12 (2026-12-27, spec round-2 fixes)
 - Template `starter@0.3`: `shot:…:brief` gate `shot-brief` (brief prose/md + beats); slate described as
   audio bed (silence/room tone allowed, required for ARK draft_pair); `motion-draft` needs visual+slate;

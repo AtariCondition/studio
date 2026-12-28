@@ -1,5 +1,14 @@
 # Changelog — TRUTHBOOK
 
+## v0.1.3 — 2026-12-28 (spec round-3 fixes)
+- `tb propose breakdown` refuses a non-current script_revision; `tb approve` refuses a breakdown batch
+  whose script_revision no longer matches project current.
+- Recipes validated at selection (`validate_recipe`): required canon slots in slots+template; shot-serving
+  recipes (`visual`,`motion`) must consume `{setting}`. House v0.1.3: still-final + motion-lipsync consume
+  `Setting: {setting}.`; flow.yml finishing line no longer lists score in handoff.
+- Compile human output prints `output` + `lint` status; reviewers' round-3 annotation comments applied.
+- Tests: 31/31.
+
 ## v0.1.2 — 2026-12-27 (spec round-2 fixes)
 - House pin verified at use in `house_dir` (meta sha256/id/version vs pinned pack) — compile/lint fail on
   tampered/missing pin; `tb init` refuses to recreate missing pin; `tb pin --upgrade` archives prior pack

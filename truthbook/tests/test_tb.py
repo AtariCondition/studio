@@ -301,7 +301,81 @@ class TestTruthbook(unittest.TestCase):
         self.assertEqual(st["resolution"]["gate"], "truthbook-approved")
 
 
-    # ---- greybeard round-2 fixes
+    # ---- greybeard round-3 fixes
+    def test_breakdown_gate_checks_full_rows_and_edges(self):
+        self.assertEqual(qm("init", root=self.root).returncode, 0)
+        pid = self._propose("breakdown", {
+            "assets": [{"asset_id": "chr-jill", "type": "chr"}],
+            "scenes": [{"scene_id": "sc001", "assets": ["chr-jill"],
+                        "shots": [{"sequence_id": "sq001", "shot_id": "sh0001"}]}]})
+        self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        st_path = self.root / ".qm/qm.json"
+        st = json.loads(st_path.read_text())
+        st["steps"].append({"id": "dev-breakdown", "phase": "development", "title": "Breakdown",
+                            "gate": {"kind": "truthbook-approved", "what": "breakdown"}, "needs": []})
+        st_path.write_text(json.dumps(st, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertEqual(s["dev-breakdown"]["state"], "done")
+        # removing a design row flips the gate
+        st = json.loads(st_path.read_text())
+        st["steps"] = [x for x in st["steps"] if x["id"] != "asset:chr-jill:design"]
+        st_path.write_text(json.dumps(st, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(s["dev-breakdown"]["state"], "done")
+        self.assertIn("missing rows", s["dev-breakdown"].get("hint", ""))
+        # restore the row but break a dependency edge -> gate still fails
+        st["steps"].append({"id": "asset:chr-jill:design", "phase": "assets", "title": "design",
+                            "gate": {"kind": "ark-approved", "scope": "asset", "asset_id": "chr-jill", "step": "design"},
+                            "needs": ["asset:chr-jill:sheet"]})
+        for x in st["steps"]:
+            if x["id"] == "shot:sq001/sh0001:stems":
+                x["needs"] = ["shot:sq001/sh0001:motion-final"]
+        st_path.write_text(json.dumps(st, indent=2))
+        s = json.loads(qm("--json", "status", root=self.root).stdout)["status"]
+        self.assertNotEqual(s["dev-breakdown"]["state"], "done")
+        self.assertIn("missing needs", s["dev-breakdown"].get("hint", ""))
+
+    def test_breakdown_proposal_and_approval_enforce_current_revision(self):
+        self.assertEqual(qm("init", root=self.root).returncode, 0)
+        # proposing against a non-current revision is refused
+        r = tb("propose", "breakdown", "--json", json.dumps({
+            "script_revision": "v002", "assets": [{"asset_id": "chr-jill", "type": "chr"}], "scenes": []}),
+            root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("but project is at", r.stderr)
+        # a batch proposed at v001 cannot be approved after the project moves to v002
+        pid = self._propose("breakdown", {"assets": [{"asset_id": "chr-jill", "type": "chr"}], "scenes": []})
+        proj = json.loads((self.root / "project.json").read_text())
+        proj["script_revision"] = "v002"
+        (self.root / "project.json").write_text(json.dumps(proj, indent=2))
+        r = tb("approve", pid, root=self.root)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("!= project current", r.stderr)
+        prop = yaml.safe_load((self.root / f"truthbook/proposals/{pid}.yml").read_text())
+        self.assertEqual(prop["status"], "proposed")
+
+    def test_recipe_validation_required_slots_and_setting(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("tb_mod", str(TB))
+        tb_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tb_mod)
+        base = {"id": "bad", "template": "x", "slots": []}
+        with self.assertRaises(tb_mod.TbError):
+            tb_mod.validate_recipe(base, "visual")
+        good = {"id": "ok", "steps": ["visual"],
+                "template": "{subject} {setting} {palette} {style} {scale} {continuity} Avoid: {negatives}.",
+                "slots": ["subject", "setting", "palette", "style", "scale", "continuity", "negatives"]}
+        tb_mod.validate_recipe(good, "visual")
+        no_setting = dict(good, id="noset", template="{subject} {palette} {style} {scale} {continuity} Avoid: {negatives}.",
+                          slots=["subject", "palette", "style", "scale", "continuity", "negatives"])
+        with self.assertRaises(tb_mod.TbError):
+            tb_mod.validate_recipe(no_setting, "visual")
+        # shipped shot-serving recipes consume setting
+        for name in ("still-edit", "still-final", "motion-lipsync", "motion-animate"):
+            d = yaml.safe_load((self.root / f"truthbook/_house/recipes/{name}.yml").read_text())
+            self.assertIn("{setting}", d["template"], name)
+            self.assertIn("setting", d["slots"], name)
+
     def test_house_pin_enforced_at_use_and_no_silent_repin(self):
         pin_rules = self.root / "truthbook/_house/rules.yml"
         orig = pin_rules.read_text()

@@ -1,6 +1,6 @@
 # QUARTERMASTER (QM) — specification
 
-Status: **v0.1.12 built** (2026-12-27, template starter@0.3). Working name; earlier alias "FLOW". Implementation: `qm.py`
+Status: **v0.1.13 built** (2026-12-27, template starter@0.3). Working name; earlier alias "FLOW". Implementation: `qm.py`
 (stdlib CLI, `qm-state.schema.json`, fixtures tests in `tests/`).
 Owns: the production plan view — phases, steps, unlocks, progress, stalls, handoff readiness.
 Does NOT own: file rules (ARK) or project truth/rules (TRUTHBOOK).
@@ -104,8 +104,8 @@ ARK `verify_delivery.py` plus the studio-side turnover check: project_id match, 
 matching payload_role sha and approved verdict, and every shot's motion/picture + sound/stems pinned in
 `source_refs`) · `truthbook-approved` (`what`: `soul` = soul approved; `canon` = canon version ≥
 `min_version`; `breakdown` = an approved breakdown proposal + canonical batch whose project_id and
-script_revision match the project's current values, `qm_apply.status == applied`, and whose asset/scene/shot
-rows exist on the board — rechecked at gate time). Gates read ARK/TRUTHBOOK on disk (ADR 0002); QM stores
+script_revision match the project's current values, `qm_apply.status == applied`, and whose full
+projected rows + dependency edges exist on the board — rechecked at gate time). Gates read ARK/TRUTHBOOK on disk (ADR 0002); QM stores
 only the gate reference, never file-hygiene logic. QM reads the manifest's recorded sha but does not
 recompute payload hashes (ARK's validator/publisher own that).
 
@@ -127,9 +127,12 @@ recompute payload hashes (ARK's validator/publisher own that).
 - **Successors** unblock when a step is resolved (done/cancelled/optional). Optional is **not** auto-done:
   an optional step needs its own completion condition + resolved prerequisites to show `done`; optional
   only means "never blocks, excluded from denominators".
-- **Script invalidation**: `dev-script` attestation stores `script_revision` (from project.json); if the
-  project's script_revision later differs the completion condition fails with "script revision changed since
-  sign-off — re-attest"; the breakdown gate likewise requires the batch's script_revision to be current.
+- **Script invalidation**: the `dev-script` attestation (and its `done` path) stores `script_revision` (from
+  project.json); if the project's script_revision later differs the completion condition fails with "script
+  revision changed since sign-off — re-attest"; the breakdown gate likewise requires the batch's
+  script_revision to be current. **Post-publish QA binding**: a `shot:…:qa` attestation snapshots the
+  approved motion/picture version + sha it reviewed; publishing a later version fails QA until re-attested
+  ("motion picture changed since QA").
 - **Undo**: `reopen` clears director marks only; system-done evidence is changed at its source (ARK
   verdict/package; TRUTHBOOK via `tb retract <pid>` for breakdown or a superseding approved proposal) and
   QM re-derives.
@@ -163,7 +166,7 @@ breakdown batch; `tb apply <pid>` retries a failed attempt) reconciles the plan 
 - **Applied status:** `qm expand` writes `qm_apply: {status: applied, at, result}` into the batch file
   (in-project batches); `tb` records `apply_status` on the proposal. A failed expand leaves the proposal
   approved but `apply_status: failed` and `tb approve` exits 1 — retry with `tb apply <id>`; never silently
-  claimed. `truthbook-approved/breakdown` passes only for an applied (or not-needed) batch.
+  claimed. `truthbook-approved/breakdown` passes only for an applied batch (not `not-needed`).
 The core verb is CLI-only; any UI can expose it.
 
 ## 4d. Prerender visualizations (stills today, other types later)

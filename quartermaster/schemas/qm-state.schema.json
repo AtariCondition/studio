@@ -61,13 +61,17 @@
           "attest": {
             "type": "object",
             "required": ["by", "at"],
-            "properties": {"by": {"type": "string"}, "at": {"type": "string"}, "note": {"type": "string"}},
+            "properties": {"by": {"type": "string"}, "at": {"type": "string"}, "note": {"type": "string"},
+                           "script_revision": {"type": "string"},
+                           "reviewed_motion": {"type": "object"}},
             "additionalProperties": false
           },
           "done_override": {
             "type": "object",
             "required": ["by", "at"],
-            "properties": {"by": {"type": "string"}, "at": {"type": "string"}, "note": {"type": "string"}},
+            "properties": {"by": {"type": "string"}, "at": {"type": "string"}, "note": {"type": "string"},
+                           "script_revision": {"type": "string"},
+                           "reviewed_motion": {"type": "object"}},
             "additionalProperties": false
           },
           "cancelled": {

@@ -86,6 +86,8 @@ def tb_dir(root: Path) -> Path:
 
 def house_dir(root: Path) -> Path:
     """The project's pinned house pack, verified against meta before use (no silent fallback)."""
+    # The active pack is identified by metadata plus sorted paths and bytes, not by version text alone.
+    # Explicit upgrade archives the outgoing copy so the old inputs are not lost (Production §§5.1, 6).
     pinned = tb_dir(root) / "_house"
     if pinned.is_dir():
         meta_p = tb_dir(root) / META_FILE
@@ -514,6 +516,9 @@ def cmd_propose(root: Path, kind: str, file: str | None, json_text: str | None, 
         sr = payload.get("script_revision") or proj_meta.get("script_revision")
         if not sr:
             raise TbError("breakdown batch needs a script_revision (project.json has none)")
+        cur_sr = proj_meta.get("script_revision")
+        if cur_sr and str(sr) != str(cur_sr):
+            raise TbError(f"batch targets script {sr!r} but project is at {cur_sr!r} — propose against the current revision")
         payload["script_revision"] = str(sr)
         payload["project_id"] = str(proj_meta.get("project_id") or root.name)
     pid = _next_pid(root)
@@ -598,6 +603,8 @@ def _apply_breakdown(root: Path, meta: dict, pid: str, payload: dict, note: str,
 
 
 def _write_and_apply_batch(root: Path, pid: str, batch: dict, out: Path, msg: str) -> tuple[str, bool, str]:
+    # Persist approval first because QM reads it from disk. A failed or deferred apply is not board
+    # evidence, even though the proposal is approved (Production §3.2; QM §4c).
     at = now_iso()
     if not (root / ".qm" / "qm.json").is_file() or not QM.is_file():
         batch["qm_apply"] = {"status": "not-needed", "at": at}
@@ -619,6 +626,8 @@ def _write_and_apply_batch(root: Path, pid: str, batch: dict, out: Path, msg: st
 
 def cmd_retract(root: Path, pid: str, note: str | None) -> int:
     """Retract an approved breakdown batch (the TRUTHBOOK-side undo for truthbook-approved gates)."""
+    # Retraction changes approval at its source. QM re-derives eligibility from the proposal; existing
+    # plan rows and director history stay in place (Production §4.4; QM §4c).
     path, doc = load_proposal(root, pid)
     if doc.get("kind") != "breakdown" or doc.get("status") != "approved":
         raise TbError(f"proposal {pid} is not an approved breakdown batch")
@@ -670,6 +679,17 @@ def cmd_approve(root: Path, pid: str, note: str | None) -> int:
     payload = doc.get("payload")
     if kind not in ("soul", "fact", "rule", "breakdown"):
         raise TbError(f"proposal {pid}: unknown kind {kind}")
+    if kind == "breakdown":
+        # the batch must still target the project's current script revision at approval time
+        proj = {}
+        if (root / "project.json").is_file():
+            try:
+                proj = json.loads((root / "project.json").read_text(encoding="utf-8"))
+            except Exception:
+                proj = {}
+        if proj.get("script_revision") and payload.get("script_revision") != proj.get("script_revision"):
+            raise TbError(f"{pid}: batch script_revision {payload.get('script_revision')!r} != project current "
+                          f"{proj.get('script_revision')!r} — propose a new batch against the current script")
     # record the approval FIRST so linked tools (qm expand reads the proposal) see status=approved
     doc["status"] = "approved"
     doc["approved_at"] = at
@@ -893,6 +913,8 @@ def applicable_rules(rules: list[dict], step: str, profile_id: str | None = None
 def rules_for_step(root: Path, step: str, profile_id: str | None = None,
                    output: str | None = None) -> list[dict]:
     """House rules + project overrides (same id replaces), filtered by step + selected profile + output media."""
+    # A project rule replaces the house record, including its scope. Filtering first could resurrect the
+    # house rule when the replacement is intentionally narrower (TB §5).
     house = _norm_rules(load_yaml(house_dir(root) / "rules.yml", default={}))
     proj = _norm_rules(load_rules(root))
     merged: dict[str, dict] = {}
@@ -926,8 +948,26 @@ def normalize_step(step: str) -> str:
     return STEP_ALIASES.get(s, s)
 
 
+REQUIRED_RECIPE_SLOTS = ("palette", "style", "scale", "continuity", "negatives")
+BRIEF_SLOT_STEPS = ("visual", "motion")
+
+
+def validate_recipe(recipe: dict, step: str) -> None:
+    """A recipe must carry the required canon slots; shot-serving recipes must consume the brief setting."""
+    rid = recipe.get("id", "?")
+    slots = set(recipe.get("slots") or [])
+    tpl = str(recipe.get("template", ""))
+    missing = [k for k in REQUIRED_RECIPE_SLOTS if k not in slots or "{" + k + "}" not in tpl]
+    if missing:
+        raise TbError(f"recipe '{rid}' is missing required canon slot(s) {missing} (template + slots)")
+    if step in BRIEF_SLOT_STEPS and ("setting" not in slots or "{setting}" not in tpl):
+        raise TbError(f"recipe '{rid}' serves step '{step}' but does not consume the brief's setting slot")
+
+
 def pick_recipe(root: Path, step: str, profile_id: str | None, recipe_id: str | None = None,
                 output: str | None = None) -> tuple[dict, str]:
+    # Resolve the recipe and profile together so rendering and lint share a model/media context. A
+    # contested selector or ambiguous match isn't a safe default (TB §§5, 6c).
     step = normalize_step(step)
     all_rec = [load_yaml(p) for p in sorted((house_dir(root) / "recipes").glob("*.yml"))]
     all_rec = [r for r in all_rec if isinstance(r, dict)]
@@ -940,6 +980,7 @@ def pick_recipe(root: Path, step: str, profile_id: str | None, recipe_id: str | 
                     raise TbError(f"recipe '{recipe_id}' outputs '{r.get('output')}', conflicts with --output {output!r}")
                 if profile_id and r.get("model") != profile_id:
                     raise TbError(f"recipe '{recipe_id}' uses profile '{r.get('model')}', not '{profile_id}'")
+                validate_recipe(r, step)
                 return r, str(r.get("model"))
         raise TbError(f"no recipe with id '{recipe_id}' (have: {', '.join(str(r.get('id')) for r in all_rec)})")
     recipes = [r for r in all_rec if step in (r.get("steps") or [])]
@@ -963,6 +1004,7 @@ def pick_recipe(root: Path, step: str, profile_id: str | None, recipe_id: str | 
         opts = ", ".join(f"{r.get('id')}({r.get('model')}, {r.get('output', '?')})" for r in recipes)
         raise TbError(f"ambiguous recipe for step '{step}' — pass --recipe or --output or --model ({opts})")
     r = recipes[0]
+    validate_recipe(r, step)
     return r, str(r.get("model"))
 
 
@@ -974,6 +1016,8 @@ def _body_without_negatives(prompt: str) -> str:
 
 def lint_prompt(root: Path, step: str, prompt: str, profile_id: str | None,
                 ctx: str = "", output: str | None = None) -> tuple[list[str], list[str], dict | None]:
+    # A visual-step recipe can produce a clip. Clip bans follow output media and cover negatives too,
+    # because a model can pick up a forbidden concept even in an Avoid clause (Production §5.4; TB §5).
     step = normalize_step(step)
     out = output or _default_output(step)
     rules = rules_for_step(root, step, profile_id, out)
@@ -1022,6 +1066,8 @@ def _scope_applies(scope, ctx: str) -> bool:
 
 
 def _canon_slots(root: Path, ctx: str = "") -> dict:
+    # Only context-matching facts enter the prompt. Canon wins for palette/style/scale, and
+    # negatives/continuity merge canon-first so a brief can't erase approved facts (TB §5).
     canon = load_canon(root)
     slots: dict[str, list[str]] = {"palette": [], "style": [], "scale": [], "negatives": [], "continuity": []}
     for f in canon.get("facts", []):
@@ -1102,6 +1148,8 @@ def _brief_slots(root: Path, step: str, asset: str | None, shot: str | None, bri
         slots.setdefault("subject", doc.get("title") or shot)
         brief_val = doc.get("brief")
         if isinstance(brief_val, dict) and brief_val.get("md"):
+            # ARK owns the shot brief: resolve {md: file} relative to the shot record, then supply the
+            # same setting slot as for inline prose (Production §§3.4, 5.4).
             md_path = sp.parent / str(brief_val["md"])
             if not md_path.is_file():
                 raise TbError(f"shot brief markdown missing: {md_path}")
@@ -1179,6 +1227,7 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
         print("\n--- TRUTHBOOK PROVENANCE ---")
         print(f"step: {step_key} · context: {ctx or '—'} · house {rule_ver}")
         print(f"profile: {prof_ver} · recipe: {rec_ver} · canon {can_ver} · project rules {rules_rev}")
+        print(f"output: {out_media} · lint: {'clean' if not errors else str(len(errors)) + ' error(s)'}")
         print(f"rules: {', '.join(used_rules) or '—'}")
         if errors:
             print("\nLINT ERRORS:")
