@@ -1086,6 +1086,17 @@ def _shot_assets(root: Path, shot: str) -> list[str]:
         data = json.loads(bd.read_text(encoding="utf-8"))
     except Exception:
         return []
+    # per-shot asset calls on the shot record win over the scene-level union
+    own = doc.get("assets")
+    if isinstance(own, dict):
+        ids_own: list[str] = []
+        for key in ("cast", "props", "locations"):
+            for a in own.get(key) or []:
+                a = str(a)
+                if a and a not in ids_own:
+                    ids_own.append(a)
+        if ids_own:
+            return ids_own
     refs = set(doc.get("scene_refs") or [])
     ids: list[str] = []
     for sc in data.get("scenes") or []:

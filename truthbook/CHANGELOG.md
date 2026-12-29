@@ -1,5 +1,11 @@
 # Changelog — TRUTHBOOK
 
+## v0.1.7 — 2026-12-28 (per-shot asset calls)
+- `shot.json` gains an `assets{cast,props,locations}` block (ARK allows extra shot fields): the per-shot
+  calls are the authority for what appears in that storyboard frame. `tb compile/lint --shot` uses the
+  shot's own assets when present, falling back to the scene requirements union otherwise.
+- SPEC §5 updated; tests: 34/34.
+
 ## v0.1.6 — 2026-12-28 (shot context pulls its assets' canon)
 - Compiling/linting for a shot now includes asset-scoped canon facts of every asset the shot's scenes
   require (`shot.json` scene_refs → `breakdown.json` scene requirements cast/props/locations), alongside
