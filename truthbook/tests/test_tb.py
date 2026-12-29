@@ -583,6 +583,20 @@ class TestTruthbook(unittest.TestCase):
         self.assertNotIn("act one gritty procedural look", p)
         self.assertNotIn("act two liquid black studio look", p)
 
+    def test_shot_compile_includes_asset_scoped_facts_of_scene_assets(self):
+        for payload in (
+            {"id": "scale-ava", "type": "scale", "statement": "coupe roof at Ava shoulder", "scope": "asset:chr-ava"},
+            {"id": "scale-jill", "type": "scale", "statement": "Jill is 5 ft 7", "scope": "asset:chr-jill"},
+        ):
+            pid = self._propose("fact", payload)
+            self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        # shot context = shot + assets its scenes require (breakdown requirements.cast/props/locations)
+        r = tb("compile", "--step", "visual", "--shot", "sq010/sh0020", "--json", "--brief", "subject: x", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        p = json.loads(r.stdout)["prompt"]
+        self.assertIn("coupe roof at Ava shoulder", p)       # chr-ava is in sc010's cast
+        self.assertNotIn("Jill is 5 ft 7", p)                # chr-jill is not referenced by the scene
+
     def test_canon_scope_filtering_and_protected_slots(self):
         for payload in (
             {"id": "palette", "type": "palette", "statement": "production amber and teal", "scope": "production"},

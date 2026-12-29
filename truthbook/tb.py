@@ -1058,7 +1058,9 @@ def lint_prompt(root: Path, step: str, prompt: str, profile_id: str | None,
     return errors, warnings, profile
 
 
-def _scope_applies(scope, ctx: str) -> bool:
+def _scope_applies(scope, ctx) -> bool:
+    if isinstance(ctx, (list, tuple)):
+        return any(_scope_applies(scope, c) for c in ctx)
     s = str(scope or "production").strip()
     if s in ("", "production", "global", "*"):
         return True
@@ -1068,6 +1070,42 @@ def _scope_applies(scope, ctx: str) -> bool:
         return True
     # sequence-wide / prefix wildcard, e.g. "shot:sq010/*" matches every "shot:sq010/shNNNN"
     return s.endswith("/*") and ctx.startswith(s[:-1])
+
+
+def _shot_assets(root: Path, shot: str) -> list[str]:
+    """Assets a shot needs: its scenes' requirements (cast, props, locations) from breakdown.json."""
+    m = re.match(r"^([a-z0-9]+)/([a-z0-9]+)$", shot or "")
+    if not m:
+        return []
+    sp = root / "sequences" / m.group(1) / "shots" / m.group(2) / "shot.json"
+    bd = root / "breakdown.json"
+    if not sp.is_file() or not bd.is_file():
+        return []
+    try:
+        doc = json.loads(sp.read_text(encoding="utf-8"))
+        data = json.loads(bd.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    refs = set(doc.get("scene_refs") or [])
+    ids: list[str] = []
+    for sc in data.get("scenes") or []:
+        if sc.get("scene_id") not in refs:
+            continue
+        req = sc.get("requirements") or {}
+        for key in ("cast", "props", "locations"):
+            for a in req.get(key) or []:
+                a = str(a)
+                if a and a not in ids:
+                    ids.append(a)
+    return ids
+
+
+def _ctx_label(ctx) -> str:
+    if not ctx:
+        return "—"
+    if isinstance(ctx, (list, tuple)):
+        return " · ".join(str(c) for c in ctx)
+    return str(ctx)
 
 
 def _canon_slots(root: Path, ctx: str = "") -> dict:
@@ -1161,7 +1199,7 @@ def _brief_slots(root: Path, step: str, asset: str | None, shot: str | None, bri
             brief_val = md_path.read_text(encoding="utf-8").strip()
         if brief_val:
             slots.setdefault("setting", str(brief_val))
-        ctx = f"shot:{shot}"
+        ctx = [f"shot:{shot}"] + [f"asset:{a}" for a in _shot_assets(root, shot)]
     return slots, ctx
 
 
@@ -1231,7 +1269,7 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
     else:
         print(prompt)
         print("\n--- TRUTHBOOK PROVENANCE ---")
-        print(f"step: {step_key} · context: {ctx or '—'} · house {rule_ver}")
+        print(f"step: {step_key} · context: {_ctx_label(ctx)} · house {rule_ver}")
         print(f"profile: {prof_ver} · recipe: {rec_ver} · canon {can_ver} · project rules {rules_rev}")
         print(f"output: {out_media} · lint: {'clean' if not errors else str(len(errors)) + ' error(s)'}")
         print(f"rules: {', '.join(used_rules) or '—'}")
@@ -1245,7 +1283,8 @@ def cmd_compile(root: Path, step: str, model: str | None, asset: str | None, sho
 def cmd_lint(root: Path, step: str, prompt: str, model: str | None, as_json: bool,
              asset: str | None = None, shot: str | None = None, output: str | None = None) -> int:
     load_meta(root)
-    ctx = f"asset:{asset}" if asset else (f"shot:{shot}" if shot else "")
+    ctx = (f"asset:{asset}" if asset else
+           (([f"shot:{shot}"] + [f"asset:{a}" for a in _shot_assets(root, shot)]) if shot else ""))
     errors, warnings, _ = lint_prompt(root, step, prompt, model, ctx, output)
     if as_json:
         print(json.dumps({"ok": not errors, "errors": errors, "warnings": warnings}, indent=2))

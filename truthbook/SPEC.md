@@ -104,6 +104,10 @@ Rules are versioned records with: `id`, `statement`, `rationale`, `scope`, `enfo
   (`shot:<sq>/*`), so they reach that act's shots and never appear on character/prop/location sheets
   (asset contexts). A character sheet describes the character only — no palette, tone, lighting or
   camera language.
+  **Shot context includes its assets:** compiling/linting for a shot applies asset-scoped facts of
+  every asset its scenes require (`shot.json` `scene_refs` → `breakdown.json` scene
+  `requirements.cast|props|locations`), alongside the shot's own `shot:<sq>/<sh>` and `shot:<sq>/*`
+  facts — so an asset's properties (scale, sheet) are referenced whenever a scene calls for that asset.
 - **Protected slots:** canon-derived slots (`palette`, `style`, `scale`, `continuity`, canon banned terms)
   cannot be overridden by the brief or `--slot`: canon wins for palette/style/scale; negatives and
   continuity are merged canon-first. Brief/`--slot` can set free slots (subject, action, camera, dialogue,

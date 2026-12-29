@@ -1,5 +1,12 @@
 # Changelog — TRUTHBOOK
 
+## v0.1.6 — 2026-12-28 (shot context pulls its assets' canon)
+- Compiling/linting for a shot now includes asset-scoped canon facts of every asset the shot's scenes
+  require (`shot.json` scene_refs → `breakdown.json` scene requirements cast/props/locations), alongside
+  the shot's own sequence-scoped facts — an asset's scale/sheet properties are referenced whenever a
+  scene calls for that asset.
+- SPEC §5 canon-scope notes the shot context; tests: 33/33.
+
 ## v0.1.5 — 2026-12-28 (sequence-wide canon scope)
 - Canon scope accepts a trailing wildcard `<prefix>/*`: `shot:sq010/*` applies to every shot in
   sequence sq010 (and `asset:*` = any asset context). Enables per-act tone & shooting language
