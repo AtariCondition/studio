@@ -1,5 +1,13 @@
 # Changelog — TRUTHBOOK
 
+## v0.1.5 — 2026-12-28 (sequence-wide canon scope)
+- Canon scope accepts a trailing wildcard `<prefix>/*`: `shot:sq010/*` applies to every shot in
+  sequence sq010 (and `asset:*` = any asset context). Enables per-act tone & shooting language
+  (palette/style/place/time) to be sequence-scoped so it never lands on character/prop/location sheets.
+- SPEC §5 canon-scope: tone & shooting language is sequence-scoped; character sheets describe the
+  character only (no palette, tone, lighting, camera).
+- Tests: 32/32.
+
 ## v0.1.4 — 2026-12-28 (spec round-4 fresh-operator fixes + round-6 doc fix)
 - `tb --json compile` provenance now returns `output`, `lint_ok`, `lint_errors` (spec contract), keeping
   the nested `lint` object; tests cover the JSON fields.

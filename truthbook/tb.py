@@ -1062,7 +1062,12 @@ def _scope_applies(scope, ctx: str) -> bool:
     s = str(scope or "production").strip()
     if s in ("", "production", "global", "*"):
         return True
-    return bool(ctx and (s == ctx or s == ctx.split(":", 1)[0] + ":*"))
+    if not ctx:
+        return False
+    if s == ctx or s == ctx.split(":", 1)[0] + ":*":
+        return True
+    # sequence-wide / prefix wildcard, e.g. "shot:sq010/*" matches every "shot:sq010/shNNNN"
+    return s.endswith("/*") and ctx.startswith(s[:-1])
 
 
 def _canon_slots(root: Path, ctx: str = "") -> dict:

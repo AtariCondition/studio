@@ -95,9 +95,15 @@ Rules are versioned records with: `id`, `statement`, `rationale`, `scope`, `enfo
   `lint --output` selects media (defaults: `motion`→clip, else still). Model profiles are separate data
   (per-model prompt style, caps, forbidden terms, pose/scale guidance, pitfalls) and are NOT rule overrides.
 - **Canon scope:** every canon fact has `scope` — `production` (default, applies everywhere),
-  `asset:<asset_id>` (only when compiling/linting that asset context), `shot:<sq>/<sh>` (only that shot).
-  `compile`/`lint` filter canon facts by the context (`--asset`/`--shot`); asset-scoped facts never leak
-  into another asset or a context-free prompt.
+  `asset:<asset_id>` (only when compiling/linting that asset context), `shot:<sq>/<sh>` (only that shot),
+  or a trailing wildcard `<prefix>/*` (`shot:sq010/*` = every shot in sequence sq010; `asset:*` = any
+  asset context). `compile`/`lint` filter canon facts by the context (`--asset`/`--shot`); asset-scoped
+  facts never leak into another asset or a context-free prompt.
+  **Tone & shooting language is sequence-scoped; character descriptions are kept separate from it.**
+  Per-act palette, style, place and time-of-day facts are scoped to their act's sequence
+  (`shot:<sq>/*`), so they reach that act's shots and never appear on character/prop/location sheets
+  (asset contexts). A character sheet describes the character only — no palette, tone, lighting or
+  camera language.
 - **Protected slots:** canon-derived slots (`palette`, `style`, `scale`, `continuity`, canon banned terms)
   cannot be overridden by the brief or `--slot`: canon wins for palette/style/scale; negatives and
   continuity are merged canon-first. Brief/`--slot` can set free slots (subject, action, camera, dialogue,

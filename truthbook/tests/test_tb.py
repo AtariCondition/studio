@@ -562,6 +562,27 @@ class TestTruthbook(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("house.video.no-music", r.stdout)
 
+    def test_canon_scope_sequence_wildcard_separates_tone_from_character_sheets(self):
+        # per-act tone & shooting language scoped to its sequence; sheets (asset context) get none
+        for payload in (
+            {"id": "style-act1", "type": "style", "statement": "act one gritty procedural look", "scope": "shot:sq010/*"},
+            {"id": "style-act2", "type": "style", "statement": "act two liquid black studio look", "scope": "shot:sq020/*"},
+        ):
+            pid = self._propose("fact", payload)
+            self.assertEqual(tb("approve", pid, root=self.root).returncode, 0)
+        # shot in sq010 gets act-1 look only, not act-2
+        r = tb("compile", "--step", "visual", "--shot", "sq010/sh0020", "--json", "--brief", "subject: x", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        p = json.loads(r.stdout)["prompt"]
+        self.assertIn("act one gritty procedural look", p)
+        self.assertNotIn("act two liquid black studio look", p)
+        # character sheet compile (asset context) gets neither sequence-scoped tone fact
+        r = tb("compile", "--step", "design", "--asset", "chr-ava", "--json", "--brief", "subject: x", root=self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        p = json.loads(r.stdout)["prompt"]
+        self.assertNotIn("act one gritty procedural look", p)
+        self.assertNotIn("act two liquid black studio look", p)
+
     def test_canon_scope_filtering_and_protected_slots(self):
         for payload in (
             {"id": "palette", "type": "palette", "statement": "production amber and teal", "scope": "production"},
