@@ -272,6 +272,51 @@ def cmd_render(a):
         print(f"{shot}: {f}  ({total/1000:.2f}s, line {p.get('line_id') or 'none'}, off {p.get('offset_ms',0)}ms)")
 
 
+def cmd_parse_shots(a):
+    """Jane-style text shot list -> shots_audio.json.
+
+    One line per shot: '<timecode> action text [audioref FILE TIME] [offset 0.3]'
+      e.g. '0:04 CU she snears, [audioref judy.wav 0:23] leaning forward.'
+    Shot id: a.shot_prefix + 4-digit index unless the line starts with an id like 'sh0102'.
+    Shot length = next line's timecode - this line's timecode (last line: a.default_len_ms).
+    """
+    tcv = r"(\d{1,2}:\d{2}(?:[.,]\d{1,3})?|\d+[.,]\d+)"
+    head = re.compile(r"^\s*(?:(sh\d+)\s+)?(?:" + tcv + r")\s+(.*)$")
+    refre = re.compile(r"\[\s*audioref\s+([^\]@]+?)\s*@?\s*" + tcv + r"\s*\]", re.I)
+    offre = re.compile(r"\[\s*offset\s+([0-9.]+)\s*\]", re.I)
+    items = []
+    for raw in Path(a.shotlist).read_text(encoding="utf-8").splitlines():
+        m = head.match(raw)
+        if not m:
+            continue
+        sid, t, rest = m.group(1), t2s(m.group(2)), m.group(3)
+        ref = offset = None
+        rm = refre.search(rest)
+        if rm:
+            ref = f"{rm.group(1).strip()}@{rm.group(2)}"
+        om = offre.search(rest)
+        if om:
+            offset = int(round(float(om.group(1)) * 1000))
+        action = offre.sub("", refre.sub("", rest)).strip()
+        items.append({"shot": sid, "t": t, "rest": action, "audio_ref": ref, "offset": offset})
+    out = []
+    for i, it in enumerate(items):
+        nxt = items[i + 1]["t"] if i + 1 < len(items) else None
+        dur_ms = int(round((nxt - it["t"]) * 1000)) if nxt is not None else int(a.default_len_ms)
+        shot = it["shot"] or f"{a.shot_prefix}{i + 1:04d}"
+        e = {"shot": shot, "shot_len_ms": dur_ms, "action": it["rest"]}
+        if it["audio_ref"]:
+            e["audio_ref"] = it["audio_ref"]
+        if it["offset"] is not None:
+            e["offset_ms"] = it["offset"]
+        out.append(e)
+    Path(a.out).write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    for e in out:
+        print(f"{e['shot']}  {e['shot_len_ms']:5}ms  "
+              f"{e.get('audio_ref') or '-':22}  {e['action']}")
+    print(f"\nwrote {a.out}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -295,6 +340,13 @@ def main():
     p.add_argument("--plan", required=True)
     p.add_argument("--out", required=True)
     p.set_defaults(fn=cmd_render)
+
+    p = sub.add_parser("parse_shots", help="text shot list (timecode + action + [audioref file time]) -> shots_audio.json")
+    p.add_argument("--shotlist", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--shot-prefix", default="sh")
+    p.add_argument("--default-len-ms", type=int, default=4000, help="length for the last line (no next timecode)")
+    p.set_defaults(fn=cmd_parse_shots)
 
     a = ap.parse_args()
     a.fn(a)

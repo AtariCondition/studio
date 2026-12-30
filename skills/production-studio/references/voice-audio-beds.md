@@ -67,6 +67,9 @@ python3 tools/voice_bed.py render --plan work/voice/chr-mother/audio_plan.json \
   `"audio_ref": "master.wav@00:04.120"` (or just `"00:04.120"`). `match` then resolves the clip by exact
   start time (±50 ms) and skips fuzzy text matching; the file part must match the master in `clips.json`.
   `line` is optional when `audio_ref` is given. Unresolvable refs go to `questions` (never silently dropped).
+- **Text shot list input**: `parse_shots --shotlist list.txt --out shots.json` reads lines like
+  `0:04 CU she snears, [audioref judy.wav 0:23] leaning forward.` (optional `[offset 0.3]` in seconds)
+  → shot entries (length = next line's timecode − this one; last line uses `--default-len-ms`).
 - `match` never silently drops: unmatched shot lines and unused clips are listed under `questions`.
 - Verified on a synthetic master: clip lands exactly at the offset (silencedetect 0.202 s / 1.002 s),
   beds are exact shot length.
