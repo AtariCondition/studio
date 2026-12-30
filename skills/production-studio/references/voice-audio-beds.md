@@ -42,6 +42,31 @@ at the right second.
    Same non-destructive pattern as the PIL head blocks: the clip is the block, the timeline is
    the shot.
 
+## Tool: `studio/tools/voice_bed.py` (built 2026-12-30, tested)
+
+Three subcommands, ffmpeg + stdlib only, deterministic:
+
+```bash
+# 1) slice the master at transcript timecodes -> clips/c001.wav… + clips.json (mono 48k wav, 15 ms fades)
+python3 tools/voice_bed.py slice --audio lines/voice_chr-mother.wav \
+    --transcript lines/voice_chr-mother.srt --out work/voice/chr-mother/clips
+
+# 2) match shot dialogue to clips (SequenceMatcher >= 0.80) -> audio_plan.json + questions
+python3 tools/voice_bed.py match --clips work/voice/chr-mother/clips/clips.json \
+    --shots shots_audio.json --out work/voice/chr-mother/audio_plan.json
+
+# 3) render one shot-length bed WAV per shot (clip at offset, silence computed)
+python3 tools/voice_bed.py render --plan work/voice/chr-mother/audio_plan.json \
+    --out work/voice/chr-mother/beds
+```
+
+- `--transcript` accepts SRT, `[mm:ss.mmm → mm:ss.mmm] "text"` lines, or `start,end,text` CSV rows.
+- `shots_audio.json` input: `[{"shot":"sh0102","shot_len_ms":2000,"line":"Well, that's not how it is.","offset_ms":200}]`
+  (`line: null` → silent bed of the shot length; `offset_ms` optional, default 0).
+- `match` never silently drops: unmatched shot lines and unused clips are listed under `questions`.
+- Verified on a synthetic master: clip lands exactly at the offset (silencedetect 0.202 s / 1.002 s),
+  beds are exact shot length.
+
 ## Practical notes
 
 - Keep shot-length decisions in the shot record / edit list so the bed script can read them
