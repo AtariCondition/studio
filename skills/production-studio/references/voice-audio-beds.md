@@ -63,6 +63,10 @@ python3 tools/voice_bed.py render --plan work/voice/chr-mother/audio_plan.json \
 - `--transcript` accepts SRT, `[mm:ss.mmm → mm:ss.mmm] "text"` lines, or `start,end,text` CSV rows.
 - `shots_audio.json` input: `[{"shot":"sh0102","shot_len_ms":2000,"line":"Well, that's not how it is.","offset_ms":200}]`
   (`line: null` → silent bed of the shot length; `offset_ms` optional, default 0).
+- **Preferred shortcut (Jay 2026-12-30): reference the clip instead of retyping the line** — a shot may carry
+  `"audio_ref": "master.wav@00:04.120"` (or just `"00:04.120"`). `match` then resolves the clip by exact
+  start time (±50 ms) and skips fuzzy text matching; the file part must match the master in `clips.json`.
+  `line` is optional when `audio_ref` is given. Unresolvable refs go to `questions` (never silently dropped).
 - `match` never silently drops: unmatched shot lines and unused clips are listed under `questions`.
 - Verified on a synthetic master: clip lands exactly at the offset (silencedetect 0.202 s / 1.002 s),
   beds are exact shot length.

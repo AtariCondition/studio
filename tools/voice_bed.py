@@ -161,8 +161,28 @@ def best_match(line, clips, thresh):
     return (c, r) if r >= thresh else (None, r)
 
 
+def resolve_ref(ref, clips, audio_path):
+    """ref: 'chr-mother@00:04.120' or 'voice_chr-mother.wav@00:04.120' or a bare '00:04.120'.
+    Exact lookup: clip with the same start time (±50 ms); if a file is named, its name must match."""
+    filepart, _, timepart = ref.rpartition("@")
+    try:
+        t = t2s(timepart if filepart else ref)
+    except ValueError:
+        return None, "bad timecode in audio_ref %r" % ref
+    for c in clips:
+        if abs(c["start_s"] - t) <= 0.05:
+            if filepart and filepart.lower() not in Path(audio_path or "").name.lower() \
+                    and filepart.lower() not in str(c.get("file", "")).lower():
+                # the ref's file doesn't match the master this clips.json came from
+                return None, "audio_ref file %r does not match master %r" % (filepart, audio_path)
+            return c, None
+    return None, "no clip at %s (clips.json has %d clips)" % (timepart or ref, len(clips))
+
+
 def cmd_match(a):
-    clips = json.loads(Path(a.clips).read_text(encoding="utf-8"))["clips"]
+    clips_meta = json.loads(Path(a.clips).read_text(encoding="utf-8"))
+    clips = clips_meta["clips"] if isinstance(clips_meta, dict) else clips_meta
+    audio_path = clips_meta.get("audio") if isinstance(clips_meta, dict) else None
     shots = json.loads(Path(a.shots).read_text(encoding="utf-8"))
     if isinstance(shots, dict):
         shots = shots.get("shots", [])
@@ -172,8 +192,21 @@ def cmd_match(a):
                 "shot_len_ms": int(s.get("shot_len_ms", s.get("len_ms", 0))),
                 "offset_ms": int(s.get("offset_ms", 0) or 0)}
         line = (s.get("line") or "").strip()
-        if not line:
+        ref = (s.get("audio_ref") or s.get("line_ref") or "").strip()
+        if not line and not ref:
             base.update({"line_id": None, "line": None, "clip": None})
+            plan.append(base)
+            continue
+        if ref:  # exact: file + timecode wins over text matching
+            c, err = resolve_ref(ref, clips, audio_path)
+            if c is None:
+                questions.append(f"shot {s['shot']}: audio_ref {ref!r} — {err}")
+                base.update({"line_id": None, "line": line or None, "clip": None})
+            else:
+                used.add(c["id"])
+                base.update({"line_id": c["id"], "line": line or c["text"], "clip": c["file"],
+                             "clip_dur_ms": int(round(c["dur_s"] * 1000)), "match": 1.0,
+                             "audio_ref": ref})
             plan.append(base)
             continue
         c, ratio = best_match(line, clips, a.thresh)
