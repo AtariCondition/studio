@@ -282,23 +282,34 @@ def cmd_parse_shots(a):
     """
     tcv = r"(\d{1,2}:\d{2}(?:[.,]\d{1,3})?|\d+[.,]\d+)"
     head = re.compile(r"^\s*(?:(sh\d+)\s+)?(?:" + tcv + r")\s+(.*)$")
-    refre = re.compile(r"\[\s*audioref\s+([^\]@]+?)\s*@?\s*" + tcv + r"\s*\]", re.I)
+    refre = re.compile(r"\[\s*(?:audioref|aref)\s+([^\]@]+?)\s*@?\s*" + tcv + r"\s*\]", re.I)
     offre = re.compile(r"\[\s*offset\s+([0-9.]+)\s*\]", re.I)
+    stillre = re.compile(r"\[\s*(?:refstill|still)\s+([^\]@]+?)\s*\]", re.I)
+    quotere = re.compile(r'["\u201c]([^"\u201d]*)["\u201d]')
     items = []
     for raw in Path(a.shotlist).read_text(encoding="utf-8").splitlines():
         m = head.match(raw)
         if not m:
             continue
         sid, t, rest = m.group(1), t2s(m.group(2)), m.group(3)
-        ref = offset = None
+        ref = offset = still = dialogue = None
         rm = refre.search(rest)
         if rm:
             ref = f"{rm.group(1).strip()}@{rm.group(2)}"
         om = offre.search(rest)
         if om:
             offset = int(round(float(om.group(1)) * 1000))
-        action = offre.sub("", refre.sub("", rest)).strip()
-        items.append({"shot": sid, "t": t, "rest": action, "audio_ref": ref, "offset": offset})
+        sm = stillre.search(rest)
+        if sm:
+            still = sm.group(1).strip()
+        qm = quotere.search(rest)
+        if qm:
+            dialogue = refre.sub("", qm.group(1)).strip() or None
+            rest = rest[:qm.start()] + rest[qm.end():]
+        action = offre.sub("", stillre.sub("", refre.sub("", rest))).strip()
+        action = re.sub(r"\s{2,}", " ", action).strip()
+        items.append({"shot": sid, "t": t, "rest": action, "audio_ref": ref,
+                      "offset": offset, "still": still, "line": dialogue})
     out = []
     for i, it in enumerate(items):
         nxt = items[i + 1]["t"] if i + 1 < len(items) else None
@@ -309,6 +320,10 @@ def cmd_parse_shots(a):
             e["audio_ref"] = it["audio_ref"]
         if it["offset"] is not None:
             e["offset_ms"] = it["offset"]
+        if it["still"]:
+            e["refstill"] = it["still"]
+        if it["line"]:
+            e["line"] = it["line"]
         out.append(e)
     Path(a.out).write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     for e in out:
