@@ -329,6 +329,17 @@ folder before assuming it did not. Filter-blocked workflows ("Nothing was charge
 (head wipe, panel composite, crops) are local and cost nothing — only generated images show up in the
 folder count.
 
-Keep the generalizable lessons in the running model-tuning notes file
-(`/opt/data/projects/ai-media/notes/image-model-tuning-<date>.md`) — what wording works per model, the
-filter blocks, tier capability — so the next production starts from them instead of re-learning.
+Keep the generalizable lessons in the studio repo's durable notes
+(`/opt/data/projects/studio/docs/model-notes/image-model-tuning-<date>.md` — moved out of the project
+notes folder so they are structure, not examples; sync/push the `studio` repo after edits) — what wording
+works per model, the filter blocks, tier capability — so the next production starts from them instead of
+re-learning.
+
+## Location sheets — format still open (ask Jay before generating)
+
+The character 3-panel standard does not transfer and the rule text's "plain seamless background" is wrong
+for a room. A location sheet is a **geography bible**: establishing wide + an opposite/reverse angle (so the
+layout reads) + a hero-dressing detail, same time of day, no people. Proposal floated to Jay: one 1920×1080
+sheet, 3 panels (wide left ~55%, reverse top-right, detail bottom-right), thin gutters/borders like the
+character sheets; alternative = separate stills per angle fed as several reference slots plus a contact
+sheet. **Not yet approved — get his format before drafting the generation prompt.**
