@@ -97,20 +97,29 @@ def main():
         pool.append([kind, aid, name, ";".join(sorted(req.get(aid, []))),
                      short_desc(text, kind), st, path])
     pool.sort(key=lambda r: (["character", "location", "prop", "other"].index(r[0]), r[1]))
+    hdr = ["kind", "id", "name", "scenes", "description", "ref_status", "ref_path"]
     with open(out / "media_pool.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["kind", "id", "name", "scenes", "description", "ref_status", "ref_path"])
-        w.writerows(pool)
+        w = csv.writer(f); w.writerow(hdr); w.writerows(pool)
+    # one sheet per asset class (no tagging needed — class comes from the id prefix)
+    for kind, fname in (("character", "media_pool_characters.csv"),
+                        ("location", "media_pool_locations.csv"),
+                        ("prop", "media_pool_props.csv")):
+        with open(out / fname, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(hdr)
+            w.writerows([r for r in pool if r[0] == kind])
 
     # ---- shot_composer.csv
     rows = []
     for sj in sorted((root / "sequences").glob("sq*/shots/sh*/shot.json")):
         s = json.loads(sj.read_text(encoding="utf-8"))
-        rows.append([s.get("sequence_id", ""), s.get("shot_id", ""), s.get("brief", ""), "", "", "", "", "", ""])
+        a = s.get("assets", {}) or {}
+        assets = ";".join((a.get("cast") or []) + (a.get("locations") or []) + (a.get("props") or []))
+        rows.append([s.get("sequence_id", ""), s.get("shot_id", ""), s.get("brief", ""),
+                     assets, "", "", "", "", "", ""])
     rows.sort(key=lambda r: (r[0], r[1]))
     with open(out / "shot_composer.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["sequence", "shot", "brief", "refstill", "line", "audio_ref", "offset_s", "notes", ""])
+        w.writerow(["sequence", "shot", "brief", "assets", "refstill", "line", "audio_ref", "offset_s", "notes", ""])
         w.writerows(rows)
 
     # ---- dialogue_cues.csv
