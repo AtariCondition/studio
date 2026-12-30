@@ -1,8 +1,8 @@
-# TRUTHBOOK v0.1.4 — implementation reference (+ agreed concept)
+# TRUTHBOOK v0.1.7 — implementation reference (+ agreed concept)
 
 Code: `/opt/data/projects/studio/truthbook/tb.py` (PyYAML); spec `truthbook/SPEC.md` (v0.1.4 built); house
 pack `house/` at studio repo root (`tb.py HOUSE_SRC = STUDIO / "house"`). Tests: `truthbook/tests/test_tb.py`
-(31, ~1–1.5 min). Core headless; studio web views optional enhancement.
+(34 tests, ~1.5 min). Core headless; studio web views optional enhancement.
 
 ## Store (`<ark_root>/truthbook/`)
 
@@ -41,16 +41,49 @@ Approval records carry `approved_by: director` (single-operator convention, not 
 - `init` — create store, pin `_house` (immutability rules above), record `house.sha256`, seed intake
   templates + empty canon/rules/refs.
 - `intake [--kickoff FILE|@file|TEXT] [--questionnaire] [--answers]` — markdown intake files.
-- `propose <soul|fact|rule|breakdown> (--file|--json|--text) [--title]` — proposal card. Breakdown validates
+- `propose <soul|fact|rule|breakdown> (--file|--json|--text) [--title]` — proposal card. **Payload shapes:**
+  soul accepts a string (`--text "…"`) or a JSON/YAML mapping `{text: "…"}` — a `.md` passed to `--file`
+  fails with `bad JSON`; `fact`/`rule` need a structured YAML/JSON mapping (`id`, `statement`, `type`,
+  `scope`, …); `breakdown` validates
   asset ids (`chr|prp|loc|fx-slug`), scene ids `scNNN`, shot refs `sqNNN/shNNNN`, uniqueness, scene asset refs
   ⊆ batch assets, and injects `project_id` + current `script_revision` (errors if project has none); it refuses
   a batch whose `script_revision` differs from the project's current revision.
+- `intake/questionnaire.md` is project-owned markdown the crew may rewrite: replace the generic blanks with
+  the pitch's concrete questions (who/age/look, locations, props/vehicles, palettes, scale). Answers go to
+  `intake/answers.md` (write them verbatim, block by block, as he answers in chat; flag ambiguous readings
+  instead of fixing them); canon facts are proposed only from answers the director gave — never seed canon
+  with crew-invented creative choices. Use `tb reject <pid> --note …` to clear such proposals; rejected is
+  terminal.
+- Canon fact types (all `scope: production` unless narrowing): `fact` (world, law, places, time), `palette`,
+  `style`, `scale` (these three are protected prompt slots — canon wins), `ban` (optional `terms` /
+  `forbid_terms` linted against prompt bodies). One fact per idea, ids like `palette-act1`, `scale-booster`.
+- **Check a re-proposed payload before voting.** To fix a pending proposal: `tb reject` the old pid, write the
+  corrected payload to a NEW scratch filename, `tb propose --file` it, then read the proposal back
+  (`truthbook/proposals/p-NNNN.yml` or the propose output) and confirm the text. `write_file` refuses to
+  overwrite a path it has not re-read in the task (even one written earlier in the same session) and leaves
+  the old bytes in place — `tb propose --file` will then silently propose the stale draft.
 - `approve <pid> [--note]` / `reject <pid> [--note]` — soul replaces soul.md; fact/rule upsert by id (bump
   version); breakdown: approval recorded FIRST (refuses if `script_revision` no longer matches project's
   current), batch written, `qm expand` attempted, `apply_status` recorded
   (applied/not-needed/failed). Failed apply exits 1 with proposal approved + `apply_status: failed`; retry
   `tb apply <pid>`. `retract <pid> [--note]` retracts an approved breakdown (proposal status retracted +
   batch retracted_at) so truthbook-approved breakdown fails; the TRUTHBOOK-side undo for that gate.
+- **Changing an approved canon fact:** `tb reject` refuses an approved proposal (`is approved, not
+  proposed`). Propose a new fact with the SAME `id` and the corrected statement; `tb approve` upserts it
+  (`canon fact '<id>' updated — canon vN`). An extra approved proposal for the same id is harmless.
+  There is no CLI op that deletes a canon fact — when the director orders a fact removed, patch
+  `truthbook/canon.yml` directly (drop the entry) and confirm `tb doctor` says healthy.
+- **Production-scope canon applies to EVERY compile.** Act-level looks (palette/style/place/time) approved
+  with the default `scope: production` all land in the same prompt (a dry-run pulled all three acts'
+  palettes and styles together). Scope them `shot:<sq>/*` per act (act→sequence ids recorded in the
+  project's `project.md`), put asset properties on `asset:<id>`, and never leave tone/shooting language on
+  the production scope. `compile --asset` also errors `asset not found in ARK` until the ARK asset record
+  exists — for a pre-asset dry run pass `--slot`s only.
+- **Keep banned words out of other canon statements.** A `ban` fact's `terms`/`forbid_terms` are linted
+  against the prompt body, so a production-scope `style`/`fact` statement that contains one of those words
+  (e.g. `never shaky-cam` alongside a ban term `shaky-cam`) makes every compile fail lint. State the
+  positive rule in the canon statement (`steady, composed camera`), and keep the banned words in the ban
+  fact's `terms` only.
 - `status` / `show <soul|canon|rules|refs|kickoff|questionnaire|status>` / `log` / `doctor`.
 - `compile --step S [--model P] [--recipe R | --output still|clip] [--asset ID | --shot SQ/SH] --brief ...
   [--slot k=v ...] [--json]` — accepts recipe step keys or QM step ids (part after last `:`; motion-draft/
@@ -91,7 +124,16 @@ Approval records carry `approved_by: director` (single-operator convention, not 
   Applicability: `studio` always; `step{steps}` when step matches; `model{models}` only when that profile is
   selected; `media{outputs}` only when recipe output matches. Both compile and lint filter by profile + output.
 - **Canon scope:** `production` (default) always; `asset:<id>` only with matching `--asset`; `shot:<sq>/<sh>`
-  only with matching `--shot`. `compile --asset chr-ava` gets production + chr-ava facts, not chr-jill's.
+  only with matching `--shot`; wildcard `<prefix>/*` (`shot:sq010/*` = every shot in sequence sq010;
+  `shot:*` = all shots). `compile --asset chr-ava` gets production + chr-ava facts, not chr-jill's.
+  **Shot context = shot + its assets:** `compile/lint --shot sq/sh` builds context
+  `[shot:<sq>/<sh>, asset:<id>, …]`. The asset ids come from the shot record's own
+  `assets{cast,props,locations}` block when present (v0.1.7 — the authority for what is in that
+  storyboard frame), else the union of its scenes' `requirements.cast|props|locations`
+  (`shot.json scene_refs` → `breakdown.json`), so asset-scoped properties (scale, sheets) enter
+  whenever the shot calls for the asset; per-act tone & shooting language lives in `shot:<sq>/*`
+  facts and never reaches asset sheets. (`breakdown.json` shot entries cannot carry `assets` — its
+  schema rejects extra shot properties.)
 - **Lint:** `forbid_terms` region `body` (default; strips `Avoid:`/`Negative:` clause) or `full`; profile
   `forbid_terms` check full prompt; canon ban terms (`forbid_terms` or type ban `terms`) check body (scoped);
   `require_negative` phrases anywhere. Lexical only — caps/pose/lip-sync/audio-padding are crew checks.
@@ -109,8 +151,13 @@ Approval records carry `approved_by: director` (single-operator convention, not 
 - `qm expand --batch` validates canonical path + proposal + project/script + template version, add-only
   reconciliation merging needs, writes `qm_apply`; `tb approve` attempts automatically, failure exit 1 retry
   `tb apply`; `tb retract` un-applies the gate without removing rows.
-- Crew creates ARK placeholders (`assets/<id>/asset.json` + `asset.md`, shot records) from approved batch,
-  reconciles breakdown.json both ways, validates L1 — QM/tb never create them.
+- Gate progression on a fresh bootstrap: approving the soul flips `dev-kickoff` and `dev-brief` (its gate
+  is ark-validated L1, already clean after bootstrap); each approved canon fact bumps canon vN and closes
+  `dev-canon` once ≥1 fact is approved. `dev-script` then waits for the director's attestation of the real
+  script revision — never lock or attest a placeholder skeleton; get the script text from Jay or his go.
+- Crew creates ARK placeholders (`assets/<id>/asset.json` + `asset.md`, shot records with
+  `scene_refs`/`beats`/`assets{cast,props,locations}`) from approved batch, reconciles breakdown.json
+  both ways, validates L1 — QM/tb never create them.
 
 ## Agreed concept (don't re-litigate)
 
