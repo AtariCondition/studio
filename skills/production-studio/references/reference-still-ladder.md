@@ -277,6 +277,16 @@ or logos. Sequence that worked:
    `aspect_ratio='landscape'`, one call each (~$0.015). Log them as candidate IDs and show all of them;
    Jay picks the one that matches the vibe by ID. He may also just take the winning prompt straight to a
    stronger model instead of working the sketch.
+   **Replica props collapse in sketch tier.** When the prop imitates a known object (a lightsaber hilt,
+   etc.) brief text gives a generic tube — the detail has to be spelled out as the replica's parts:
+   ribbed grip, emitter with concentric rings, control box with red power button, grid-textured grip
+   area, orange switch box, ridged pommel with visible screws — and the prompt should say it is a
+   "very good / theme-park replica of a Star Wars lightsaber hilt" (Jay may hand you reference photos
+   and ask for **pastiche** prompts from them: describe the parts, don't pass the photos — sketch has no
+   ref slots, and he may want the text option first). When a round comes back with extra fittings, the
+   fix is "no side protrusions, no control box/buttons sticking out — handle only" (clean hilt
+   silhouette like the official prop replicas). A primary sketch that reads a bit plain is a fine base —
+   the render delta adds the detail.
 2. **Fix missing features with ONE `render` delta on the picked sketch.** "Use picture 1 as the base — the
    same <object>, same accents/backdrop. Changes: (1) add …, (2) make … more prominent. Keep everything
    else identical: <angle, light, no text>". The delta edit is the normal place to add a part the sketch
@@ -289,6 +299,25 @@ or logos. Sequence that worked:
    object centred in frame against the same seamless neutral light-grey backdrop, soft studio light.
    Photorealistic product photography, no text, no logos." — same for SIDE PROFILE ("in pure profile
    facing left") and BACK. One call each, restating the parts every time.
+   **Vision-check the view DIRECTION of every ortho before compositing — a "side profile" roll often
+   comes back as another head-on FRONT** (the model defaults to the hero's angle from the reference).
+   Re-roll just that view with the geometry spelled out: "pure ORTHOGRAPHIC SIDE PROFILE: the car's full
+   left side seen from exactly 90 degrees, front bumper at the LEFT of frame, rear bumper at the RIGHT,
+   both wheels in line, no grille or taillights facing the camera" — that wording produced a true profile
+   first try where "SIDE PROFILE, facing left" had not. Never compose a sheet with a duplicated view.
+   **If the side roll drifts to a DIFFERENT vehicle** (e.g. the boxy white SUV came back as a compact
+   concept pickup with a bed), re-roll the side with BOTH references — the hero AND the back view — and
+   forbid the wrong body shape in words: "a big boxy four-door SUV with an enclosed cabin, a flat vertical
+   rear pillar and a normal upright SUV tailgate with the spare wheel on it — NOT a pickup, no open bed, no
+   concept-car geometry". The back view pins the rear; the hero alone does not. Also add "no readable
+   badges, no badge lettering" — the model writes the real marque onto the tailgate otherwise (Jay may
+   accept it; flag it on the sheet rather than not mentioning it).
+   **Vehicles go through the same recipe from text — no photo reference needed.** A battered late-90s
+   Japanese compact sedan in faded gold and a 2026 Hummer EV both read correctly from a single sketch
+   prompt (3/4 front). Render the hero on a seamless studio floor, not the street ("the whole car in
+   frame on a seamless neutral light-grey studio floor and background — no street, no buildings, no
+   people; worn dusty gold paint, small dents and scuffs, ordinary hubcaps"), then the usual
+   front/side/back orthos from the hero.
 4. **Composite (1920×1080):** hero 3/4 large on the LEFT (~42% width); a 2×2 on the RIGHT = front,
    side, back, plus a DETAIL tile (a crop of the hero on the part that sells the prop — e.g. headrest
    speakers / armrest cup-holders). Cover-crop the small tiles, but the hero panel must NOT clip the
@@ -297,11 +326,35 @@ or logos. Sequence that worked:
    window to centre on that bbox rather than the image centre — centring a 16:9 hero into the tall left
    panel shaved ~100 px off the object's left edge. Jay judged contain-fit letterboxing WORSE than the
    full-bleed cover crop with a shifted window; only fall back to contain (padded with the sampled
-   backdrop grey) if the window is narrower than the object at any offset.
+   backdrop grey) if the window is narrower than the object at any offset. **The detail tile must be
+   cropped at the panel's own aspect, never resized across aspects** — a taller crop squeezed into the
+   panel turned a round red button into a football (rejected sheet; re-crop the detail at `w = h × rw/rh`
+   from the hero) — and keep the detail tile readable as a whole feature, not a macro: a tile cropped to
+   just the "$1,000" block was called "too zoomed in"; widen it to the whole form/feature (header +
+   amount + body, or the whole emitter/control area). Round features (buttons, speaker grilles, knobs)
+   are the tell to check on the sheet.
+   For a tall slim product the object may occupy only ~15% of the 16:9 frame width — measure its x%, y%
+   band (luminance threshold or one vision question) before choosing either the hero window or the
+   ortho/square panel crops; take the detail crop from the hero's upper half (emitter + controls).
+   **Wide vehicles / any plate already in 16:9:** if all four plates (hero, front, side, back) are 16:9,
+   skip the hero-left layout and composite a clean 2×2 grid across 1920×1080 — cells are 956×536 ≈ 16:9,
+   so nothing is cropped or stretched (hero top-left, front top-right, side bottom-left, back
+   bottom-right); no detail tile needed. A bitmap luminance threshold on a studio-floor gradient flags the
+   whole frame as content — use one vision question for the object's % bbox instead of guessing.
 5. Vision-check the hero and the orthos against the prop standard before showing: isolated, true
    colours, no text, and the requested parts visible AND in the right place — a cup-holder moulded into
    the front of the base is not an armrest cup-holder; check placement, not just presence (a fix then
    needs one more delta from the hero, and the orthos are re-wheeled only if their hero changes).
+6. **Text-bearing props (citation, ticket, sign, label): put the exact string in double quotes in the
+   prompt** ("$1,000" big and bold on the form) and describe everything else as "lines of small illegible
+   print". The model renders the quoted string cleanly and invents gibberish for the small print — fine at
+   prop distance, so do not push the detail crop hard into the fine print. Vision-check the quoted string
+   does read correctly ("does the form clearly read $1,000?") and that there is no real logo/seal — the
+   seal is a generic shield. Format the size/scale in the same prompt when Jay flags it ("a SMALL metal
+   clipboard, about 6 by 9 inches — hand-sized, small clip, the form nearly the same size as the board").
+7. **Flat objects do not take front/side/back orthos.** For a clipboard/ticket the multi-angle set is the
+   flat lay (hero), a three-quarter tilted view on the surface, a straight-on EDGE/side view and the BACK
+   — plus the detail crop of the string that must be legible.
 
 Quote the cost with each proposal: 3 sketch drafts ≈ $0.045, each render ≈ $0.042.
 

@@ -28,8 +28,30 @@ at the right second.
    the cut points, then ASR each chunk and match it to the script lines in order.
 2. **Match** — pair each clip with the shot whose script line it is (ASR match ≥80%), and keep
    the ASR text in the split list so Jay can eyeball it.
-3. **Flag unmatched clips** — a line in the audio with no shot in the list is a question, not a
-   drop: ask where it goes.
+3. **Flag unmatched clips** — a line in the audio with no shot in the list is a question, not a drop: ask where it goes.
+
+### Matching is text similarity only — and a miss is a missing-audio request (2026-12-31)
+
+- `voice_bed.py match` uses `difflib.SequenceMatcher` on the strings (threshold 0.80). It is **character similarity, not
+  semantics** — it tolerates punctuation, case and small word changes, but two lines that mean the same thing with
+  different words (“LET'S GO! NOW!” vs “Let's go. Now get in the car.” = 0.44) do not match. When a recorded line
+  differs from the script, mapping it to a beat is a **human judgment call** — state the mapping you chose and why.
+- **A script change without a matching clip is a pull request for a missing audio file.** Never fudge a fuzzy match,
+  never silently drop the line and never remap a used clip. Record it as a *missing-audio request*: the shot id, the
+  exact line the script now has, the best score + candidate take(s) and the unused takes. `voice_bed.py` already puts
+  this in `audio_plan.json` → `questions`; surface those questions to Jay (a short list in chat, or a
+  `work/voice/<chr>/missing-audio.md` if a written log is wanted).
+- **Resolution options** (Jay's call, one per item): point the shot at an existing take (`audio_ref` timecode / take id),
+  record the missing line and re-run `match`, or change the line back in the script. Then re-run `match` — the request
+  closes only when it leaves `questions`.
+- Unused takes with no shot (alt reads, extra drafts) are listed the same way, as questions — keep them as alt takes,
+  do not delete them.
+- **Conforming after a script edit:** the script is not the only place dialogue is quoted. After changing a line in
+  `writing/script/v001/script.md` the same pass has to bring the downstream copies into line so the record does not
+  contradict itself: `breakdown.json` → scene `cues` (cue_id/speaker/text/beat/script_ref),
+  `truthbook/breakdowns/<id>.yml` (canon, tied to an approved proposal + `script_revision` — needs a new proposal to
+  change), `boards/dialogue_cues.csv` and `boards/shot_composer.csv`, and any `shot.json` `brief` that quotes the line.
+  Until then the validator passes but the cues still carry the old words and the voice match reads stale text.
 4. **Place** — per shot, choose a local offset (ms) for the line (e.g. 0.2 s after the cut, or
    1.0 s when the action beat lands later). Propose offsets from the scene description and let
    Jay approve or nudge. **Silence is computed, never baked into the clip**: leading silence =
@@ -84,6 +106,120 @@ python3 tools/voice_bed.py render --plan work/voice/chr-mother/audio_plan.json \
   draft_pair with an audio sha).
 - One clip serves one shot unless reuse is explicitly intended; if the same line is needed twice,
   note it in the plan rather than duplicating silently.
+
+## Ad-hoc supplied audio (raw mp3, no transcript)
+
+Jay sometimes hands over one raw TTS mp3 — all the character's lines in one file, plus improvised takes and
+non-word noises at the tail. Same pipeline, no transcript: transcribe, split by energy, label, ledger.
+
+1. **Copy** the file into `<project>-wip/voice/<chr>/` (the native-inputs copy is read-only cache; ARK
+   `work/voice/<chr>/` is the slate/voice-bed work dir and stays untouched until then).
+2. **Transcribe for timings** — local whisper is not installed in the gateway env; DeepInfra's
+   OpenAI-compatible endpoint is cheap and returns word times:
+   `POST https://api.deepinfra.com/v1/openai/audio/transcriptions` (Bearer `$DEEPINFRA_API_KEY`), multipart
+   `file`, `model=openai/whisper-large-v3-turbo`, `response_format=verbose_json`,
+   `timestamp_granularities[]=word` (and `=segment`). Word times often start a word late or drop the
+   leading word of a clip — treat the per-clip text as a hint, not a transcript.
+3. **Split by energy, not by the ASR**: decode to 16 kHz mono PCM (`ffmpeg -f s16le -`), RMS in 10 ms
+   frames (`hop=160`), speech = `20*log10(rms) > -35 dB`; merge gaps < 0.25 s, drop runs < 0.12 s; pad
+   ±60 ms when cutting; export 48 kHz mono WAVs via `ffmpeg -ss/-to`. The −35 dB threshold trims quiet
+   lead-ins (leading syllable of a line can be cut) — say so, and re-slice at −45 dB if the full head of
+   the line matters.
+4. **Ledger** `clips.json` beside the clips:
+   `{asset_id, source, clips:[{id:"chr-mother-v2-01", file:"clips/…wav", start, end, dur, text, type}]}` —
+   one row per clip, the ASR words that fall inside its window as `text`, `type: "line" | "nonword"`.
+5. **Non-word noises are coverage, not garbage.** Huffs, breaths, "huh? / uh… / oof" tails get their own
+   `type:"nonword"` clips — Jay deliberately collects them as safety (they are the actor's own mouth for a
+   breath under a line, or foley in post). Don't fold them into the nearest line, don't discard them;
+   offer to formalize them as an efforts shelf if he wants them named for slating.
+6. **Check the audio against the script** (`grep '^MOTHER:' writing/script/v001/script.md`). Lines in the
+   audio that are not in the script draft (improvised takes, another draft) are drift to flag for
+   reconciliation — never silently map them to shots or drop them.
+7. **Measure levels** — `ffmpeg -i f -af loudnorm=print_format=summary -f null -` → integrated LUFS, true
+   peak, LRA; report them. TTS masters often sit quiet (≈ −23 LUFS is quiet for VO); normalizing at bed
+   time is free and does not need a re-cut.
+
+## Filing stock sounds as an ARK voice run (`stock-sounds`)
+
+When Jay says to put the non-word clips in as stock sounds the character can use ("efforts/foley bank"):
+
+- Folder: `<project>/assets/<chr>/work/voice/<run_id>/` (same `r-<8hex>` id style as design runs).
+- **ARK work-output grammar** applies to every file in a run dir:
+  `<asset_id>_<step>[_<product>]_<run_id>[_<label>].<ext>` — and `<label>` is `[a-z0-9]+` only (no dashes).
+  For `step: voice`, `product: stock-sounds`: `chr-mother_voice_stock-sounds_r-9c1d2e3f_01.wav` … `_07.wav`.
+  A friendly name like `chr-mother_stock_01.wav` fails L1 ("violates the work output grammar").
+- **Every file in the run dir must be listed in `run.json` `outputs`** — including the index ledger JSON;
+  rename it into the grammar (`…_index.json`) and declare it with `kind: "data"`, else L1 says
+  "undeclared file in run directory". A run dir with no `run.json` at all is an L1 error too.
+- `run.json`: `scope:"asset"`, `asset_id`, `step:"voice"`, `product:"stock-sounds"`, `status:"completed"`,
+  `provider`/`model`/`mode` describing the source (e.g. `jay-tts` / `external-audio` / `provided`),
+  `recipe:{id,version}`, `prompt` (one line saying what the bank is), `params` (pad, threshold, min gap),
+  `timing` with `sample_rate` (or `duration_sec`) — audio outputs with no timing figure fail L1 —
+  `inputs:[{role:"source", sha256, slot_index:-1}]` (the master mp3),
+  `outputs:[{path, sha256, bytes, kind:"audio"|"data"}]`.
+- Add a `## Stock sounds` section to `assets/<chr>/asset.md`: folder path, the file range, the ids, and that
+  the labels are by ear. Then `validate.py --level L1` must be clean.
+- The loose wip ledger (`<project>-wip/voice/<chr>/clips.json`, ids like `chr-mother-v2-NN`) stays put; the
+  stock clips keep a `source_clip` + start/end reference back to it. The line takes are not filed unless
+  Jay asks.
+
+## Filing line takes as an ARK voice run (`line-takes`) and building the shot plan
+
+When Jay wants the recorded lines filed so "the line loads when the shot comes up" (not kept loose in the
+wip folder):
+
+- Same mechanics as `stock-sounds` below but `product: "line-takes"` — files
+  `chr-mother_voice_line-takes_r-<id>_01.wav` … `_NN.wav` plus an index `…_index.json` (declare it `kind:
+  "data"` in `outputs`), `run.json` with `step:"voice"`, `product:"line-takes"`, `inputs` = the master mp3.
+  Add a `## Line takes` section to `assets/<chr>/asset.md` (folder, file range, ids). L1 clean before moving on.
+- The voice-bed work dir is `<project>/work/voice/<chr>/` (project-root `work/` — plain working files, not
+  ARK; L1 stays clean). Put there:
+  - `clips.json` in the shape `voice_bed.py` reads: `{asset_id, audio, clips:[{id, file, dur_s, text,
+    start, end}]}`. The tool reads **`dur_s`**, not the wip ledger's `dur` — convert from the index; `file`
+    must resolve to the ARK wav.
+  - `shots_audio.json`: one entry per shot that has a spoken line — find those shots from the shot records
+    (`shot.json` `brief` mentioning a line, plus the script's `SPEAKER:` lines mapped to shot titles).
+    `shot_len_ms` stays a placeholder (e.g. 2000) and `offset_ms` 200 until the edit sets lengths; re-run
+    `match` after lengths are fixed.
+  - `python3 studio/tools/voice_bed.py match --clips work/voice/<chr>/clips.json --shots
+    work/voice/<chr>/shots_audio.json --out work/voice/<chr>/audio_plan.json` → `{shots, questions}`.
+- **Per-clip ASR before matching.** Transcribe each clip ALONE (convert to 16 kHz mono wav, DeepInfra
+  whisper-large-v3-turbo, ~1 s per clip) and put that text in `clips.json` — text derived from the whole
+  master's word timestamps drops leading words ("…into your booster seat") and fails the ≥0.80 match. With
+  clean per-clip text re-run `match`.
+- **Script drift is a question, never a tool failure.** The recording is often a different/longer dialogue
+  pass than the script: lines split across several takes ("Get in the car." + "Now get in the car. Get in
+  the car." + "You can't use that thing at school."), the same line said twice as alternate takes, or
+  wording not in the script at all ("Can't you just listen?", "Sit down, please, just sit.", "I just can't
+  anymore."). `match` leaves those shots empty and lists every unused clip under `questions`. Report both
+  lists to Jay with the near takes/durations and offer the two reconciliations — rewrite the script lines to
+  to the recorded wording (draft for approval) or point each shot at its take with `audio_ref`: the clip's
+  start time in the master — never force a sub-threshold fuzzy match and never drop an unused take.
+- **One bed per plan entry, named `<shot>_bed.wav`** — `render` writes `out/{shot}_bed.wav`, so two entries
+  with the same `shot` id overwrite each other. Keep one entry per shot (a multi-line shot carries its primary
+  line; the rest go to questions/notes until the bed format supports several clips).
+- **ARK run-dir edit pitfall:** any later edit to a file inside `assets/<chr>/work/voice/<run_id>/` — even
+  adding a field to the `_index.json` (e.g. per-clip ASR) — makes the receipt's `outputs[].sha256` / `bytes`
+  stale and L1 fails with "bytes mismatch" / "sha256 mismatch". Recompute and rewrite those fields in
+  `run.json` after the edit, then re-validate.
+
+## Reconciling a drifted script to the recordings (Jay's default)
+
+When the recording is a fuller / newer dialogue pass than the script draft, Jay's instruction is to
+**update the script to the recordings** — not to re-record, and not to force the match.
+
+1. Map the takes to beats in recorded order (the session follows shot order): transcript text + the beat
+   descriptions, plus `grep '^MOTHER:' writing/script/v001/script.md` and the shot `brief`s for which shots
+   carry a line.
+2. Edit `writing/script/<rev>/script.md` IN PLACE (don't bump the revision unless he says so — the QM
+   `dev-script` attest is keyed to `script_revision`): update BOTH the beat-description quote
+   (`**N. Title** — Mom: "…"`) and every `SPEAKER:` line under it; add lines to beats that had none. Keep
+   the beat title (shot titles reference it) unless Jay renames it.
+3. Re-run `voice_bed.py match` against the new lines — it should collapse to nearly every shot matched.
+   Whatever stays unmatched is a real question (e.g. a line that only exists fused inside another take).
+4. Downstream copies of the old dialogue are NOT touched by the script edit: `breakdown.json`
+   `cues[].text`, `boards/dialogue_cues.csv`, the shot `brief` quotes. Flag them for a conform pass / new
+   breakdown proposal — don't silently edit canon.
 
 ## Video model audio — LTX notes (voice consistency)
 
