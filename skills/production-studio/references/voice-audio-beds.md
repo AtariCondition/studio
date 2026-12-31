@@ -235,3 +235,9 @@ When the recording is a fuller / newer dialogue pass than the script draft, Jay'
 - LTX-2.5 also keeps a voice consistent across cuts **within** one multi-shot clip, and an
   audio-to-video clip can be driven from a recording you supply — the two facts that make the
   "TTS track + A2V" plan safe.
+
+- **Duplicate takes are the actor's intensity range, not duplicates.** Jay (on-set practice): keep the calm
+  read AND the shout; you decide in the edit which the cut needs — and parents escalate line after line when
+  the kid isn't listening. So never discard a repeated line: label each take with a level band (measure per-clip
+  RMS/peak: tertiles of the session → calm / raised / shout, store in the index as `rms_db`, `peak_db`,
+  `intensity`), list alternates beside the matched take, and choose per shot by the escalation the scene wants.
