@@ -146,7 +146,7 @@ rules:
     type: guidance
   status: canon
   source: media-ladder
-- id: house.intent.descriptive-not-scripted
+- id: house.vision.descriptive-not-scripted
   statement: 'The studio does not hold a traditional screenplay. Work is described
     in terms of what it looks like and what happens — appearance and events — not
     scripted dialogue delivery or performance direction. Keep the description loose
