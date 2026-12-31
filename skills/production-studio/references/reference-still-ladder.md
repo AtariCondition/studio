@@ -8,8 +8,13 @@ project with `tb.py` from `/opt/data/projects/studio` (`--root <project>`).
 | tier | model / provider | image reference slots | approx cost | what it is for |
 |---|---|---|---|---|
 | `sketch` | DeepInfra FLUX-2 klein-9b | **none** — text-to-image only | ~$0.015/img | first ideas, casting headshots |
-| `render` | Sogni flux-3-klein | up to 10 visual slots | 1.8 Spark ≈ $0.009 | **the consistency tier** (and cheaper than sketch) |
-| `final` | Sogni gpt-image-2 | up to 16 slots | ~$0.08–0.12 | last-resort finish |
+| `render` | Sogni seedream-5-5 (2K) | up to 10 visual slots | ~$0.042 actual/roll | **the default workhorse / consistency tier** (replaced flux-3-klein, ~$0.027) |
+| `final` | Sogni gpt-image-2.6-sunburst | up to 16 slots | per-token, unmeasured at 2K | flagship — ask Jay before calling; never a default |
+
+`render` honours `aspect_ratio` once `media_image.render.resolution` is set (width/height sent for the
+Sogni edit tier) — portrait 9:16 = 1152×2048 at 2K, landscape 16:9 = 2048×1152. A plugin CODE change only
+loads after the gateway process restarts; read the returned pixel size with PIL to confirm which code is
+live.
 
 Passing a `reference` to `tier='sketch'` does not create a visual slot: the plugin vision-describes the
 image into the prompt text and generates a fresh picture ("has no reference slot — described in text").
@@ -261,6 +266,44 @@ Fresh text-to-image rerolls a new person every time; text alone cannot carry ide
 (the approved chest-up headshot) and reference it in every later still (back view: anchor + front still).
 Do NOT assemble a character out of pieces of different candidates (swap a face from B onto A's body): Jay
 rejects piece-swapping outright. If a round is off, start from the anchor again with a cleaner prompt.
+
+## Prop sheets — hero 3/4 first, orthographic views after
+
+A prop plate is the object isolated on a seamless neutral backdrop at its true colours/materials, no text
+or logos. Sequence that worked:
+
+1. **Draft at `sketch` with 2–3 slightly DIFFERENT prompts, not identical rerolls.** Same brief, each
+   reading a different vibe (e.g. straight from the brief / gaming-throne lean / serious racing-bucket lean),
+   `aspect_ratio='landscape'`, one call each (~$0.015). Log them as candidate IDs and show all of them;
+   Jay picks the one that matches the vibe by ID. He may also just take the winning prompt straight to a
+   stronger model instead of working the sketch.
+2. **Fix missing features with ONE `render` delta on the picked sketch.** "Use picture 1 as the base — the
+   same <object>, same accents/backdrop. Changes: (1) add …, (2) make … more prominent. Keep everything
+   else identical: <angle, light, no text>". The delta edit is the normal place to add a part the sketch
+   dropped or to push a detail (a cup holder, a speaker grille) into visibility — the picked sketch stays
+   the anchor, the render candidate becomes the hero.
+3. **Then the orthographic views from the hero** (front / side / back), same render tier, referenced to
+   the hero so materials and colours hold. Wording that worked: "Use picture 1 as the base — the exact
+   same <object> (<list the parts that must survive: colours, accents, graphics, fittings>). Render a
+   straight-on ORTHOGRAPHIC FRONT view of it: camera level with the centre, no perspective tilt, full
+   object centred in frame against the same seamless neutral light-grey backdrop, soft studio light.
+   Photorealistic product photography, no text, no logos." — same for SIDE PROFILE ("in pure profile
+   facing left") and BACK. One call each, restating the parts every time.
+4. **Composite (1920×1080):** hero 3/4 large on the LEFT (~42% width); a 2×2 on the RIGHT = front,
+   side, back, plus a DETAIL tile (a crop of the hero on the part that sells the prop — e.g. headrest
+   speakers / armrest cup-holders). Cover-crop the small tiles, but the hero panel must NOT clip the
+   object: measure the object's extent first with ONE `vision_analyze` question ("at what % of image
+   width does the seat's left edge / right edge sit, and top / bottom % of height"), then slide the crop
+   window to centre on that bbox rather than the image centre — centring a 16:9 hero into the tall left
+   panel shaved ~100 px off the object's left edge. Jay judged contain-fit letterboxing WORSE than the
+   full-bleed cover crop with a shifted window; only fall back to contain (padded with the sampled
+   backdrop grey) if the window is narrower than the object at any offset.
+5. Vision-check the hero and the orthos against the prop standard before showing: isolated, true
+   colours, no text, and the requested parts visible AND in the right place — a cup-holder moulded into
+   the front of the base is not an armrest cup-holder; check placement, not just presence (a fix then
+   needs one more delta from the hero, and the orthos are re-wheeled only if their hero changes).
+
+Quote the cost with each proposal: 3 sketch drafts ≈ $0.045, each render ≈ $0.042.
 
 ## Shot storyboard keyframes
 
