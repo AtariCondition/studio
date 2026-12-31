@@ -87,3 +87,11 @@ Sources: docs.sogni.ai/pricing (Spark peg: 1 Spark = $0.005 render value; Premiu
 - **Voice / STT:** Edge TTS and local Whisper are free — no reason to move.
 - Fireworks account has no media-gen models on its model list (LLM/embeddings only). Google key is free tier → Google media models are paid-tier only.
 - DeepInfra image + video provider plugins are already built into Hermes (DEEPINFRA_API_KEY present) — switching a slot is `image_gen.provider=deepinfra` / `video_gen.provider=deepinfra` + a model id (needs per-provider model catalog entries).
+
+## Measured 2K image costs (Sogni workflow records, 2026-12-30/31)
+- gpt-image-2 (medium, 2K, 1 ref): $0.127 actual (est $0.153)
+- seedream-5-5 (2K, 1 ref): $0.042
+- qwen (selector 'qwen', 2K, 1 ref): $0.090
+- flux-3-klein (render tier, ~1536px, 1 ref): $0.027
+- Sketch tier (DeepInfra FLUX-2 klein): ~$0.015
+Note: the per-model Spark table above quotes 1K-ish figures; 2K changes the ranking (Qwen > Seedream at 2K).
