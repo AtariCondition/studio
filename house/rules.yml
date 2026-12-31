@@ -162,3 +162,18 @@ rules:
     type: guidance
   status: canon
   source: JAY 2026-12-31
+- id: house.prompt.prop-in-hand
+  statement: 'Any prop a character holds or manipulates is spelled out in full in
+    every prompt that shows it: which hand, how it is oriented (e.g. mouthpiece up),
+    how it is gripped and at what height — and kept identical from beat to beat, or
+    carried by a keyframe reference. Never leave handedness or orientation to inference.'
+  rationale: 'Jay 2026-12-31: held props switch hands or come back inverted between
+    rolls (screen test: the eCig changed hands three times across five stills and
+    was upside down in the first). One sentence per prompt, repeated verbatim, is
+    the fix.'
+  scope:
+    kind: studio
+  enforcement:
+    type: guidance
+  status: canon
+  source: JAY 2026-12-31
