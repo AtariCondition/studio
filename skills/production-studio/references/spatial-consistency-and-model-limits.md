@@ -54,7 +54,8 @@ Read before choosing a plate strategy or a model for a storyboard still.
 - A reference plate is for the SPACE, not the framing: if the reverse direction is needed, describe it in words and
   flip left/right from the space notes (facing the door wall swaps which side the TV is on); never let the model
   infer it from a plate.
-- `tier='render'` under flux-3-klein ignored `aspect_ratio` (landscape came back when portrait was asked); seedream-5-5 at 2K with explicit dims (the old `final` slot) returned 9:16. The plugin sets explicit width/height ONLY on `tier='final'`, so a render-tier call takes the model default size — read the output size with PIL before compositing.
+- `tier='render'` output size: flux-3-klein ignored `aspect_ratio`; seedream-5-5 returns 9:16 only when the plugin passes explicit width/height. The plugin now attaches dims for any Sogni edit tier whose config carries a `resolution` (`if tier == "final" or cfg.get("resolution")`) with `media_image.render.resolution: 2K` set — verified: `render` + `aspect_ratio: portrait` returns **1152x2048**. A plugin CODE edit loads only after the gateway process restarts: the gateway is the container's main process (not an s6 service; `/run/service/main-hermes` is a no-op sleep wrapper, signalling it does nothing). Verified restart route: Coolify terminal targeting the hermes container (`localhost - hermes-<service-id>`) -> `hermes gateway restart`; confirm with `ps -eo pid,lstart,cmd | grep "gateway run"` (new pid, start time after the edit), then one test roll and read its size with PIL. Until the restart `render` returns its old size (1360x768 seen for a portrait request) — read every returned size before compositing.
+- **Empty inserts (no actor in frame, e.g. a bills pile / plate / TV glow) cannot use `tier='render'`** — it refuses without a visual `reference` ("needs a visual reference"). Roll them at `tier='sketch'` (text-to-image, 1024x1536 portrait, ~$0.015); pass no location plate so the space stays in the text. Don't hand them the character sheet either unless a hand/sleeve must be in frame.
 - If a location truly needs a consistent alternate angle, the fallback is a 3D blockout from a layout JSON
   (auto-extruded boxes -> any camera view -> screenshot as composition ref); untested, use sparingly. A 2D
   labelled floorplan alone is NOT a camera ref (models won't turn a plan into a perspective view) — lift it
@@ -77,8 +78,9 @@ Read before choosing a plate strategy or a model for a storyboard still.
 - Live list: `GET https://api.sogni.ai/v1/model-catalog?mediaType=image` (auth Bearer SOGNI_API_KEY; ~440 image
   entries with id/name/tags, no prices). `https://api.sogni.ai/v1/models` is LLMs only — not the image list.
 - Tiers are config, not code: `media_image.sketch|render|final` -> `provider` + `model` in `/opt/data/config.yaml`
-  (change with `hermes config set`), so trying another model is a config edit. The plugin's edit path takes refs
-  for any Sogni edit model; it sets the explicit width/height only on `tier='final'`.
+  (change with `hermes config set`), so trying another model is a config edit (config is re-read per call). The
+  plugin's edit path takes refs for any Sogni edit model; explicit width/height apply to whatever tier has a
+  `resolution` set (code patch — needs a gateway restart to load).
 - Close in price/capability to gpt-image-2 (multi-ref editors, ~$0.03-0.15):
   - GPT Image 2.5 Flare/Sunburst, GPT Image 2.6 Flare/Sunburst (same family, 16 refs, Flare cheap/fast,
     Sunburst best quality)
@@ -88,8 +90,12 @@ Read before choosing a plate strategy or a model for a storyboard still.
     emits ~3x the output tokens of 2.5 at that size so 2K is higher (unmeasured) — Sunburst is now the `final`
     flagship (ask Jay before calling it)
   - Nano Banana 2 / Pro: DeepInfra only (not in the Sogni image catalog) — Nano Banana 2 $0.045–0.151
-    (0.5K–4K), Pro $0.134–0.24; the media_image DeepInfra path is text-to-image only (no reference slots), so
-    it is not usable as a ref-driven still model without code work
+    (0.5K–4K), Pro $0.134–0.24. Not wired into media_image (its DeepInfra path is text-to-image only), but usable
+    by a direct call: `POST https://api.deepinfra.com/v1/inference/google/nano-banana-2` with `prompt` + ONE `image`
+    (base64 data URL) + `aspect_ratio` + `seed` — output is always 768×1376 (~1K; no resolution field, the
+    openai-compatible `size` is ignored), cost in `inference_status.cost` (~$0.068). One ref only: pass the whole
+    character sheet (do not crop to the head) AND restate the character's defining features in the prompt, or
+    the 1K downscale drifts the face/hair to generic.
   - Seedream 5.0 Pro (`seedream-5-0-pro`)
   - Qwen Image 2512 / Qwen Image Edit 2511 (`qwen`, `qwen_image_edit_2511_fp8`; ~$0.02 at 1K) — measured
     at 2K 9:16: **~$0.090 a roll (18 sparks), ~2x Seedream 5.5**; the 1K price table does not rank like 2K
