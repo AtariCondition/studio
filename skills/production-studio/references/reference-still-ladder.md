@@ -236,7 +236,9 @@ next render (he wants to be in the loop while tokens burn, not after). Hard fail
   3/4 view from behind, head omitted. Real body (not a mannequin), identical outfit + shoes in both body
   panels, plain seamless backdrop, no text, no clipped feet, arms intact (not clipped by the wipe).
 - **Prop:** isolated hero three-quarter + orthographic angles on neutral seamless, true colours/materials.
-- **Location:** empty (no cast), establishing wide + key angles, consistent time of day.
+- **Location:** empty (no cast, no cars, no text), spatial-bible sheet — true top-down bird's-eye + four
+  ground-level POV wides N/E/S/W, objects consistent across views, same time of day in every panel (see
+  the Location sheets section below).
 Hard fails to re-roll: heads present in body panels, mannequin neck stubs, straight-on instead of 3/4, outfit
 or body drift between panels, face that doesn't belong to the body, bare feet when shoes exist, a distorted
 or asymmetric face, a "three views" sheet, three full-body fronts instead of the headshot, a headshot that
@@ -295,6 +297,13 @@ Only once Jay approves the sheet candidate in chat. Steps that actually pass L1:
    --product <label> --level L1` → prints `published assets/<id>/publish/design/<label>/v001`. Then
    `validate.py --level L1` is clean and QM's `asset:<id>:design` flips done by itself (`ark-approved`
    gate).
+6. **Provenance `inputs` need `slot_index` in BOTH places.** Every input entry in the run receipt AND in
+   the staging manifest's `provenance.inputs` must carry `"slot_index": -1` (PIL-composited inputs use
+   -1, same as hash-only refs). Omitting it fails L1 with `schema violation at inputs/N: 'slot_index' is
+   a required property`; a failed publish can still burn the version number and leave the verdict entry
+   pointing at a `v001` keeper that does not exist (`WARN: keeper copy missing for approved …`). Fix:
+   add the field, re-run the publisher, then rewrite that verdict entry's `path`/`keeper`/`name` to the
+   version the publisher actually allocated (e.g. `v002`) and re-validate until L1 is 0/0.
 
 ## Sogni content filter blocks (prompt rejected — not an outage)
 
@@ -319,7 +328,7 @@ A reword that got the same body-pair through (filter is about body/minor phrasin
 
 Rerolling one character across 6 sketch rounds + 10 renders burned ~$0.27 (half the whole film's design
 budget). After ~2 drafts of one asset miss, stop and report what you have plus the credits burned
-(sketch ≈ $0.015/img, render ≈ $0.009/img) instead of re-rolling blind. Count actual spend from disk rather than memory: every generated image lands in `/opt/data/cache/generated/images/` named `sketch_<ts>_<hash>.png`
+(sketch ≈ $0.015/img, render ≈ $0.02 actual — ~4 sparks, not the 1.8-Spark sheet figure) instead of re-rolling blind. Count actual spend from disk rather than memory: every generated image lands in `/opt/data/cache/generated/images/` named `sketch_<ts>_<hash>.png`
 or `render_<ts>_<hash>.png` — count the files for the run window and multiply by the per-tier price. Sogni's
 own ledger is `/opt/data/cache/media-watch/sogni_spend.json` (`days[].paid_spark` for the UTC date ×
 `usd_per_spark` = $0.005) — quote that for renders and add sketches at ~$0.015/img; the model-token spend is
@@ -335,11 +344,58 @@ notes folder so they are structure, not examples; sync/push the `studio` repo af
 works per model, the filter blocks, tier capability — so the next production starts from them instead of
 re-learning.
 
-## Location sheets — format still open (ask Jay before generating)
+## Location sheets — spatial bible (agreed standard)
 
-The character 3-panel standard does not transfer and the rule text's "plain seamless background" is wrong
-for a room. A location sheet is a **geography bible**: establishing wide + an opposite/reverse angle (so the
-layout reads) + a hero-dressing detail, same time of day, no people. Proposal floated to Jay: one 1920×1080
-sheet, 3 panels (wide left ~55%, reverse top-right, detail bottom-right), thin gutters/borders like the
-character sheets; alternative = separate stills per angle fed as several reference slots plus a contact
-sheet. **Not yet approved — get his format before drafting the generation prompt.**
+A location reference is a **spatial bible, not shot coverage** (Jay): its job is to articulate the space
+(where everything is relative to everything else), not to preview frames and never a scene's camera setup. The recipe below is the EXTERIOR standard; interiors use option A (two anchor plates, no plan, no E/W — see the Interiors bullets). Do not propose the character 3-panel layout, and ignore the rule text's "plain seamless background" — it is wrong for a room.
+
+- **Sheet:** one landscape 1920×1080. **Bird's-eye = true TOP-DOWN** (straight overhead, roof/ground seen
+  from above, no horizon — a 3/4 perspective is a POV, not a plan) big on the LEFT (~42% width); four
+  **ground-level eye-level POV wides** from one standing point facing **N / E / S / W** in a 2×2 on the
+  right: N top-left, E top-right, S bottom-left, W bottom-right; ~8 px gutters.
+- **Build sequentially so objects overlap and drift shows at once** (each new angle references the plan
+  plus the previous view):
+  1. **Bird's-eye** (sketch, 2 candidates, pick). Prompt the actual building and context — e.g. a
+     low-rent LA **Spanish-style quadplex**: at least four attached units under one continuous red clay
+     tile roof (count the doors back with vision; the model drifts to a triplex), pale weathered stucco,
+     cracked asphalt driveway/parking strip, worn steps, community mailboxes, overflowing bins,
+     bougainvillea / agave / small palm / dry weeds (unkempt, not squalid). Frame the bird's-eye on the
+     front-door entry, not a generic roofline. **Doors are plain commercial slab/metal doors** — the
+     stucco arch belongs to the building edifice, not the door shape (no mission-style arched wood
+     door). A first pass read "too glum"; grey northern light is wrong — the California sun, tile and
+     plants are the point.
+  2. **POV north** (render tier, reference = chosen bird's-eye): "ground-level eye-level POV wide,
+     standing on the cracked asphalt looking toward the building — facing NORTH", same building, all
+     details restated.
+  3. **POV east** (reference = bird's-eye + north): "turned 90° right from the north view — facing
+     EAST"; say **"it is the SAME building — only the east corner/end is in frame at the LEFT edge"**,
+     rest is lot / sidewalk / low wall / palms — without that the model invents a different building.
+  4. **POV south** (reference = bird's-eye + north): 180° away from the building — foreground asphalt,
+     curb, empty street, low wall, palms, distant low houses, a streetlamp.
+  5. **POV west**: 90° left of north — mirror of east (west corner at the RIGHT edge of frame).
+- **Lighting = the scene's time of day, identical in every panel.** For the AB 435 act-1 exterior that
+  is early-morning **pre-dawn**: cool blue-grey ambient, no sun, dull porch light on. A warm golden
+  "morning" pass was rejected ("it should be early morning pre-dawn"); state the light in every POV
+  prompt.
+- No people, no cars, no readable text in any panel. Render-tier POVs came back 1536×1024 landscape —
+  cover-crop each into its panel.
+- **One-shot mode (after the recipe is calibrated).** When Jay asks to "one shot" a location, make ONE pick per angle with no mid-course check-ins: bird's-eye sketch with `variants=1`, then the four POVs at render tier, compose the sheet, and present all five candidate images + the composed sheet at the end so he can rate how close it came. Both exteriors done this way (parking lot, high-school campus) were accepted without re-rolls; interiors stay the harder case.
+- **Same complex, same building words.** When a second exterior belongs to the same complex (the parking lot behind the apartment front), carry the same building description into the bird's-eye prompt (same low-rent Spanish-style quadplex, red clay tile roof, pale weathered stucco, palms) and mention it is the parking lot behind that building — otherwise the model draws a different complex and the two location sheets do not sit together.
+- **Affluent high-school campus (Act 3) reads like a small college, not a school gate.** A palm-lined gate + "campus entrance" pass was rejected as too small. What Jay asked for: large grounds, a big open green field (running-track edge), a tall Spanish-style **clock tower** rising over low stucco campus buildings with red clay tile roofs, big manicured lawns — and the area actually used is the **student drop-off roundabout** (circular drive + landscaped centre island). The bird's-eye, the south view and the roundabout POVs must all show an **exit road leaving the roundabout out to the street**.
+- **If the top-down plan drifts from the POVs (buildings move), stop text-sketching it: derive the bird's-eye FROM the four POVs.** `tier='render'`, `reference` = the four POV images (4 slots), prompt: "these four pictures are ground-level views of ONE campus … render the TRUE TOP-DOWN 90-degree bird's-eye plan of exactly this campus, matching them: same roundabout, same exit road, same field, same buildings, same clock tower where it stands in the views". That gave a plan the POVs agreed with, where two fresh sketch attempts had moved the buildings each time.
+- **East/West: try "rotate the camera" from the north view.** When plan+north re-rolls kept inventing a different building for E/W, the wording that came closest was to pass ONLY the north POV as the reference: "rotate the camera 90° LEFT (RIGHT) from that exact same spot — what sits on the LEFT (RIGHT) edge of this picture becomes the centre of the new frame … keep the identical time of day, light, colour, architecture and distance — same campus, just turned". It is still approximate (buildings still move a little) — Jay accepted it as "close enough, the video gen model will understand the space": after ~2 attempts on a direction, stop re-rolling and move on.
+- **Duplicate asset ids for one physical space** (e.g. a separate drop-off location that is really the campus entrance roundabout): cancel the duplicate's design step in QM (`qm cancel asset:<id>:design --reason 'same space as <other>'`), add a "same physical space as `<other id>` — use that reference sheet" note to its `asset.md`, re-validate L1. Don't generate a second sheet for the same place.
+- **Interiors: pin the layout in words, then the entry POV wide.** Start with the view over the front door ("standing just inside the front door looking in") at eye level; have the user state what is where — e.g. flat-screen TV on the LEFT wall, couch on the RIGHT with its back to the kitchen (the living/kitchen divider, kitchen just out of frame), coffee table between, short hall off to one side to the bathroom and two bedroom doors. 2 sketch candidates; the fixes are furniture position and room scale, so restate those exact relations ("flatscreen on the left wall", "couch on the right creating the division with the kitchen just out of frame", "a little bit bigger apartment") in every prompt.
+- **Interior prompt pitfalls (first interior, learned the hard way):**
+  - **Say what is BEHIND the camera.** Any object the prompt mentions gets drawn somewhere in frame — naming the hall in a view from the front door put the hall where the front door should be. Write it explicitly: "the front door and the short hallway to the bathroom and two bedrooms are BEHIND the camera — not visible in this shot"; then leave the hall out of the in-frame list.
+  - **Name the circulation space when scale matters.** "A bit bigger room" alone left the sofa blocking the kitchen; the working wording is "the room is wide enough that there is a clear walkway/passage BEHIND the sofa leading through to the kitchen (kitchen mostly out of frame right, edge of a bar counter possible)".
+  - **Knocking a wall down = render delta on the base sketch, and say the absence twice.** "Knock down the wall behind the couch" alone made an archway to the SIDE of the sofa instead of clearing it. Use: "there is NOTHING behind the sofa — knock down that wall completely, no wall, no archway, no obstruction; the space opens straight back" AND name the replacement feature: "a kitchen BAR COUNTER marks where the kitchen starts, with cabinets and a sink beyond it". One delta from the base candidate, not a chain.
+  - **Top-down from an interior wide comes back as a cutaway/dollhouse model, not a flat floor plan.** A render referenced to the approved interior wide gave a nice 3D dollhouse plan (sofa, TV wall, kitchen bar + cabinets, hall with bathroom and two bedroom doors) — usable as the spatial plan, but show it and say what it is before spending another roll on a flatter plan.
+  - **An interior top-down will not reliably agree with the entry view — stop after ~2 tries and drop the plan panel.** Text-sketch plans (two scales), a dollhouse cutaway and a plan rendered FROM the accepted north view all moved the hall / kitchen bar / TV wall relative to the entry view; Jay judged it a generative-model limit and kept the entry view as the reference ("this view is very workable for the scene"). So the ADOPTED interior policy is **option A — two anchor plates only**: the entry view looking in (north) and the reverse view of the door wall/hall (south), composed 2-up at 1920×1080 with no bird's-eye and no E/W panes (loc-apartment-int v001: anchors north -14 / south -25, recipe `location-sheet-composite` 0.3.0, layout `2up`). Any other direction is written in text in the shot prompt against the anchors' look ("use picture 2 only for the room's look — not framing"). The rotate-the-camera E/W and south re-rolls were abandoned: they mirrored or reshuffled the room and never obeyed the reference's geography. A sketch-quality anchor is fine as a reference — no render-quality polish pass (declined).
+- **Partial keep when one direction is off.** If most panels are consistent and only one or two views drift, keep the good panels (e.g. bird's-eye, north, south) and re-roll ONLY the drifted directions referenced to the new plan + the good north view (say which side per the plan, e.g. "clock tower only where the plan puts it"); recompose the sheet from the kept panels + the new ones — don't regenerate the whole set.
+- **One-shot mode note (caveat):** the one-pick-per-angle mode above is for a calibrated, simple exterior; for a new or complex location (e.g. a campus) expect a feedback round and treat the first sheet as a draft to be critiqued (the campus took a re-roll of the concept, then a derived plan, then two direction re-rolls).
+- Compose with PIL: bird's-eye panel = left column full height, the four POVs cover-cropped into the
+  2×2; log as the next candidate ID; approve → publish as `ref-sheet` (same run-receipt → verdict →
+  staging → `spms_publish.py` flow, asset scope).
+- Hard fails: bird's-eye not truly overhead; triplex for quadplex; arched wooden doors; a POV that is a
+  different building, a different season/light, or contains people/cars/text.
