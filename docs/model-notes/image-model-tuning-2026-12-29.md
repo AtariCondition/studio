@@ -69,3 +69,13 @@ What gets the best results from the image generators, learned building character
 - **Don't chain render→render revisions** (each pass degrades the look — makeup/contrast drift, details
   creep). Always go back to the chosen sketch cast (e.g. chr-admom-05) as the single base and apply the
   accumulated change list in ONE render pass.
+
+## DeepInfra Nano Banana 2 (google/nano-banana-2) — notes (2026-12-31)
+- Route: `POST https://api.deepinfra.com/v1/inference/google/nano-banana-2`, JSON `{prompt, image (data URL — ONE ref), aspect_ratio, seed}`. The OpenAI-compatible `/v1/openai/images/generations` route accepts `size` but ignores it (same 768×1376 out).
+- Output is 768×1376 for 9:16 (~1MP, its "1K" tier). No resolution control — 2K is not reachable on DeepInfra (the 14-ref / 2K capability exists only on Google's paid API).
+- ONE reference slot only (single `image` string). To pass two references, composite them into one image first.
+- Cost measured: $0.068 per call (1120 output + 1310 input tokens), ~9 s.
+- With the 3-panel character sheet as the single ref + a long scene prompt, identity drifts (chr-mother came back as a generic messy blonde instead of the brown-blonde-high-ponytail woman). Likely causes: ref downscaled to ~1MP (headshot ≈ 250 px wide) and the prompt not stating her defining features.
+- Fix: keep the full sheet (it carries the wardrobe half) and spell the defining features in the prompt (hair colour/style, scrubs, hoodie); don't crop to the head.
+- Scene quality/naturalness was good for the price — worth a slot if we accept 1K and 1 ref.
+- Slots (2026-12-31): sketch = DeepInfra FLUX-2 klein; render = Sogni seedream-5-5 (workhorse); final = Sogni gpt-image-2.6-sunburst (flagship, use only when Jay explicitly agrees).
