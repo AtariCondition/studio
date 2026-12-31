@@ -195,9 +195,17 @@ wip folder):
   lists to Jay with the near takes/durations and offer the two reconciliations — rewrite the script lines to
   to the recorded wording (draft for approval) or point each shot at its take with `audio_ref`: the clip's
   start time in the master — never force a sub-threshold fuzzy match and never drop an unused take.
-- **One bed per plan entry, named `<shot>_bed.wav`** — `render` writes `out/{shot}_bed.wav`, so two entries
-  with the same `shot` id overwrite each other. Keep one entry per shot (a multi-line shot carries its primary
-  line; the rest go to questions/notes until the bed format supports several clips).
+- **Multi-line shots — supported (voice_bed 2026-12-31):** a shot entry may carry
+  `"lines": [{"line": "...", "offset_ms": 200}, {"line": "...", "offset_ms": 2100}]` (each item may also use
+  `audio_ref` instead of `line`). `match` writes one plan entry with `clips: [{line_id, line, clip,
+  clip_dur_ms, offset_ms, match}, …]` (legacy top-level fields mirror the first clip); `render` builds one bed
+  and mixes every clip at its own offset (`adelay` + `amix normalize=0`, bed trimmed to `shot_len_ms`).
+  Verified: sh0013 (two takes at 200/2100 ms) and sh0020 (200/1400 ms) rendered 4.0 s / 3.5 s beds.
+  A shot with one line keeps the legacy single-clip shape.
+- **clips.json keys for voice_bed:** `id`, `file`, `start_s`, `end_s`, `dur_s`, `text` (note `start_s` not
+  `start`; `dur_s` not `dur` — an index built with the ledger's `start`/`dur` names breaks `audio_ref`
+  resolution (`KeyError start_s`) and `clip_dur_ms`). Build `work/voice/<chr>/clips.json` from the ARK
+  `_index.json` with those keys.
 - **ARK run-dir edit pitfall:** any later edit to a file inside `assets/<chr>/work/voice/<run_id>/` — even
   adding a field to the `_index.json` (e.g. per-clip ASR) — makes the receipt's `outputs[].sha256` / `bytes`
   stale and L1 fails with "bytes mismatch" / "sha256 mismatch". Recompute and rewrite those fields in

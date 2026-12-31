@@ -179,6 +179,33 @@ def resolve_ref(ref, clips, audio_path):
     return None, "no clip at %s (clips.json has %d clips)" % (timepart or ref, len(clips))
 
 
+def _match_one(line, ref, offset_ms, clips, audio_path, thresh, used):
+    """Resolve one dialogue line -> (entry, question-or-None)."""
+    line = (line or "").strip()
+    ref = (ref or "").strip()
+    entry = {"offset_ms": int(offset_ms or 0)}
+    if not line and not ref:
+        entry.update({"line_id": None, "line": None, "clip": None})
+        return entry, None
+    if ref:  # exact: file + timecode wins over text matching
+        c, err = resolve_ref(ref, clips, audio_path)
+        if c is None:
+            entry.update({"line_id": None, "line": line or None, "clip": None})
+            return entry, f"audio_ref {ref!r} — {err}"
+        used.add(c["id"])
+        entry.update({"line_id": c["id"], "line": line or c.get("text"), "clip": c.get("file"),
+                      "clip_dur_ms": int(round(c["dur_s"] * 1000)), "match": 1.0, "audio_ref": ref})
+        return entry, None
+    c, ratio = best_match(line, clips, thresh)
+    if c is None:
+        entry.update({"line_id": None, "line": line, "clip": None, "match": round(ratio, 2)})
+        return entry, f"line {line!r} — NO clip (best {ratio:.2f})"
+    used.add(c["id"])
+    entry.update({"line_id": c["id"], "line": line, "clip": c.get("file"),
+                  "clip_dur_ms": int(round(c["dur_s"] * 1000)), "match": round(ratio, 2)})
+    return entry, None
+
+
 def cmd_match(a):
     clips_meta = json.loads(Path(a.clips).read_text(encoding="utf-8"))
     clips = clips_meta["clips"] if isinstance(clips_meta, dict) else clips_meta
@@ -191,33 +218,28 @@ def cmd_match(a):
         base = {"shot": s["shot"],
                 "shot_len_ms": int(s.get("shot_len_ms", s.get("len_ms", 0))),
                 "offset_ms": int(s.get("offset_ms", 0) or 0)}
+        sub = s.get("lines")
+        if sub:  # multi-line shot: one plan entry carrying several clips at their own offsets
+            entries = []
+            for ln in sub:
+                e, q = _match_one(ln.get("line") or "", ln.get("audio_ref") or ln.get("line_ref") or "",
+                                  ln.get("offset_ms", 0), clips, audio_path, a.thresh, used)
+                entries.append(e)
+                if q:
+                    questions.append(f"shot {s['shot']}: {q}")
+            base["clips"] = entries
+            first = entries[0] if entries else {}
+            for k in ("line_id", "line", "clip", "clip_dur_ms", "match", "audio_ref"):
+                if k in first:
+                    base[k] = first[k]
+            plan.append(base)
+            continue
         line = (s.get("line") or "").strip()
         ref = (s.get("audio_ref") or s.get("line_ref") or "").strip()
-        if not line and not ref:
-            base.update({"line_id": None, "line": None, "clip": None})
-            plan.append(base)
-            continue
-        if ref:  # exact: file + timecode wins over text matching
-            c, err = resolve_ref(ref, clips, audio_path)
-            if c is None:
-                questions.append(f"shot {s['shot']}: audio_ref {ref!r} — {err}")
-                base.update({"line_id": None, "line": line or None, "clip": None})
-            else:
-                used.add(c["id"])
-                base.update({"line_id": c["id"], "line": line or c["text"], "clip": c["file"],
-                             "clip_dur_ms": int(round(c["dur_s"] * 1000)), "match": 1.0,
-                             "audio_ref": ref})
-            plan.append(base)
-            continue
-        c, ratio = best_match(line, clips, a.thresh)
-        if c is None:
-            questions.append(f"shot {s['shot']}: line {line!r} — NO clip (best {ratio:.2f})")
-            base.update({"line_id": None, "line": line, "clip": None, "match": round(ratio, 2)})
-        else:
-            used.add(c["id"])
-            base.update({"line_id": c["id"], "line": line, "clip": c["file"],
-                         "clip_dur_ms": int(round(c["dur_s"] * 1000)),
-                         "match": round(ratio, 2)})
+        e, q = _match_one(line, ref, base["offset_ms"], clips, audio_path, a.thresh, used)
+        base.update(e)
+        if q:
+            questions.append(f"shot {s['shot']}: {q}")
         plan.append(base)
     for c in clips:
         if c["id"] not in used:
@@ -225,8 +247,12 @@ def cmd_match(a):
     out = {"shots": plan, "questions": questions}
     Path(a.out).write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     for p in plan:
-        print(f"{p['shot']:6}  len {p['shot_len_ms']:5}ms  off {p['offset_ms']:4}ms  "
-              f"{p.get('line_id') or '-':4}  {p.get('line') or '(no dialogue)'}")
+        if p.get("clips"):
+            print(f"{p['shot']:6}  len {p['shot_len_ms']:5}ms  " +
+                  " + ".join(f"{e.get('line_id') or '-'}@{e.get('offset_ms', 0)}ms" for e in p["clips"]))
+        else:
+            print(f"{p['shot']:6}  len {p['shot_len_ms']:5}ms  off {p['offset_ms']:4}ms  "
+                  f"{p.get('line_id') or '-':4}  {p.get('line') or '(no dialogue)'}")
     for q in questions:
         print("QUESTION:", q)
     print(f"\nwrote {a.out}")
@@ -246,22 +272,22 @@ def cmd_render(a):
             print(f"{shot}: skipped (shot_len_ms missing)")
             continue
         f = out / f"{shot}_bed.wav"
-        clip = p.get("clip")
-        if clip and Path(clip).is_file():
-            off = max(int(p.get("offset_ms") or 0), 0)
-            cclip = int(p.get("clip_dur_ms") or 0) or total
-            lead = min(off, total) / 1000.0
-            tail = max(total - off - cclip, 0) / 1000.0
-            fc = (f"[0:a]aresample={SR},aformat=channel_layouts=stereo[s0];"
-                  f"[1:a]aresample={SR},aformat=channel_layouts=stereo[a1];"
-                  f"[2:a]aresample={SR},aformat=channel_layouts=stereo[s2];"
-                  "[s0][a1][s2]concat=n=3:v=0:a=1[out]")
-            cmd = [FFMPEG, "-y", "-loglevel", "error",
-                   "-f", "lavfi", "-t", f"{lead:.3f}", "-i", f"anullsrc=r={SR}:cl=stereo",
-                   "-i", str(clip),
-                   "-f", "lavfi", "-t", f"{tail:.3f}", "-i", f"anullsrc=r={SR}:cl=stereo",
-                   "-filter_complex", fc, "-map", "[out]",
-                   "-t", f"{total/1000.0:.3f}", "-c:a", "pcm_s16le", str(f)]
+        entries = p.get("clips") or ([p] if p.get("clip") else [])
+        entries = [e for e in entries if e.get("clip") and Path(e["clip"]).is_file()]
+        if entries:
+            cmd = [FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-t", f"{total/1000.0:.3f}",
+                   "-i", f"anullsrc=r={SR}:cl=stereo"]
+            fc = [f"[0:a]aresample={SR},aformat=channel_layouts=stereo[s0]"]
+            labels = ["[s0]"]
+            for k, e in enumerate(entries, 1):
+                cmd += ["-i", str(e["clip"])]
+                off = max(int(e.get("offset_ms") or 0), 0)
+                fc.append(f"[{k}:a]aresample={SR},aformat=channel_layouts=stereo,"
+                          f"adelay={off}|{off}[a{k}]")
+                labels.append(f"[a{k}]")
+            fc.append("".join(labels) + f"amix=inputs={len(labels)}:normalize=0[out]")
+            cmd += ["-filter_complex", ";".join(fc), "-map", "[out]", "-t", f"{total/1000.0:.3f}",
+                    "-c:a", "pcm_s16le", str(f)]
         else:
             cmd = [FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi",
                    "-t", f"{total/1000.0:.3f}", "-i", f"anullsrc=r={SR}:cl=stereo",
@@ -269,7 +295,9 @@ def cmd_render(a):
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0:
             die(f"render failed for {shot}: {r.stderr.strip()[:300]}")
-        print(f"{shot}: {f}  ({total/1000:.2f}s, line {p.get('line_id') or 'none'}, off {p.get('offset_ms',0)}ms)")
+        ids = [e.get("line_id") or "none" for e in entries] or ["none"]
+        print(f"{shot}: {f}  ({total/1000:.2f}s, line {','.join(ids)}, "
+              f"offs {','.join(str(e.get('offset_ms', 0)) for e in entries) or '0'}ms)")
 
 
 def cmd_parse_shots(a):
