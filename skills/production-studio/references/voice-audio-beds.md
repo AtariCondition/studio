@@ -247,6 +247,29 @@ When the recording is a fuller / newer dialogue pass than the script draft, Jay'
    full checklist above (→ Conforming after a script edit). A dialogue-only conform needs no truthbook
    proposal: the breakdown batch holds no dialogue text.
 
+## Auditing voice coverage for a section (act / sequence) — before saying "we have everything"
+
+A `work/voice/<chr>/audio_plan.json` is a snapshot; it goes stale the moment the script or breakdown
+changes. Never read an old plan as the state of a section.
+
+1. **Rebuild `shots_audio.json` from the CURRENT breakdown cues**, not from memory: for each scene in the
+   section, group `cues` by speaker → `script_ref` shot id, lines in cue order, `lines:[{line, offset_ms}]`
+   with placeholder offsets (200 ms, +1500 ms per extra line) and a placeholder `shot_len_ms`; then re-run
+   `voice_bed.py match` for EVERY speaker who has a plan. After a conform an old plan still shows the
+   now-resolved unmatched line and is missing the shots the script has since given that character (a plan
+   built before a conform listed one miss and skipped two shots).
+2. **Coverage check per scene**: every speaker in `scenes[].cues` needs a matched clip in their plan for
+   each cue's shot; a speaker with no voice run at all (a voice-only character with no recording) is a
+   gap, not a pass. Unmatched lines come from the plan's `questions` (mirror them in `missing-audio.md`).
+3. **Asset check per scene**: for each id in `requirements.cast|props|locations`, the asset is ready if it
+   has a published design still OR its `asset.md` Stills section says "no reference plate by design —
+   text-only" (grep that phrase — it is the record of the decision; no plate is not a gap). An asset with
+   neither is open.
+4. **An unused clip is a placement question before it is an alternate.** Read the beat descriptions around that
+   character: a leftover from `match` often belongs to a beat that has no dialogue yet. Do not report a section
+   as covered while a leftover line fits an empty beat's action (→ Placing an unused take).
+5. Report the gaps as a short list (one line each, with the proposed resolution) — not a wall of counts.
+
 ## A new character with no script lines yet (coverage recordings)
 
 When Jay drops a new character's line file for someone the script doesn't speak for yet, run the same load
@@ -320,6 +343,17 @@ Jay sometimes re-edits a recording himself (a shorter cut of the same speech) an
 4. Re-run `voice_bed.py match`, update `missing-audio.md` (superseded run, still-open missing lines for other
    speakers, any canon conflict the new wording creates), then `ark/validate.py --level L1` clean.
 
+## A line that only exists fused inside another take — slice it
+
+- Before asking for a re-record, **grep every voice index for the phrase** (`work/voice/*/*_index.json`, regex like `let'?s go|time to go|go now|come on`): the line is often already on tape as the head or tail of a neighbouring take (chr-mother take-01 "…school. Let's go, now." 1.34–2.06 s; take-03 opens "Let's go.").
+- Offer the occurrences, let Jay pick ("take it from the tail"); word-level times from DeepInfra whisper (`verbose_json` + `timestamp_granularities[]=word`) make the cut exact.
+- File the slice as its OWN ARK voice run — `product: "line-slice"`, `provider: "local-ffmpeg"`, `mode: "post"`, `inputs` = parent clip sha256, `params: {start_s, fade_in_s: 0.015, fade_out_s: 0.015}`. Never edit the line-takes run in place (its receipt sha goes stale). Add the clip to `work/voice/<chr>/clips.json` (`id`, `file`, `start_s`, `end_s`, `dur_s`, `text`), re-run `match`, clear it in `missing-audio.md`, L1 clean.
+- Leave the parent take unchanged — the slice is an extra clip; the full take still serves its own shot.
+
+## Cutting a character (Jay: "no reporter")
+
+Remove the cue from `breakdown.json` (drop the id, don't renumber), reword the beat description + note, the shot `brief`, `shot_composer.csv` / `shotlist-conformed.csv` / `dialogue_cues.csv`, drop the asset id from the scene's `requirements.cast`, clear the line from that character's `missing-audio.md`, and mark the asset `asset.md` "Cut from the film (<date>, Jay)" — keep the asset record, don't delete it. L1 clean.
+
 ## Video model audio — LTX notes (voice consistency)
 
 - **Inside one generation**: LTX-2.5 multi-shot prompts (2–4 shots per generation) hold voice,
@@ -334,6 +368,23 @@ Jay sometimes re-edits a recording himself (a shorter cut of the same speech) an
 - LTX-2.5 also keeps a voice consistent across cuts **within** one multi-shot clip, and an
   audio-to-video clip can be driven from a recording you supply — the two facts that make the
   "TTS track + A2V" plan safe.
+
+## Placing an unused take — scene logic, not the matcher or recording order
+
+`voice_bed.py match` compares text only, and `questions` calls every unused clip a spare. Before calling one an
+alternate or reporting a section covered:
+
+1. **Read the beats of that stretch of the scene.** A line names an action: "Sit down." answers a kid bouncing
+   around the back seat before the cop lights — not the strap-in beat where recording order happened to put it.
+2. **Look for a beat with no dialogue yet.** An unused line that fits an empty beat is a placement to fix, not an
+   alternate to bank. Jay reads a leftover line as belonging to its beat and corrects "unused alternates" at once.
+3. **Also re-check where you did put it.** A line assigned by take order can sit in a beat whose action doesn't
+   motivate it; the move usually empties the old beat's dialogue to the one line that really belongs there.
+4. **Re-placement is the conform pass on both beats:** script beat-description quote + `SPEAKER:` line moved;
+   the cue keeps its id but takes the new `beat_id` + `script_ref` and is re-inserted in the scene `cues` array in
+   script order; beat notes, shot `brief`s, `shot_composer.csv`, `shotlist-conformed.csv`, `dialogue_cues.csv`
+   regenerated; re-run `match`; `ark/validate.py --level L1` clean. The new beat takes the best-fitting take (the
+   shout for the back-seat beat) and the others stay alternates.
 
 - **Duplicate takes are the actor's intensity range, not duplicates.** Jay (on-set practice): keep the calm
   read AND the shout; you decide in the edit which the cut needs — and parents escalate line after line when

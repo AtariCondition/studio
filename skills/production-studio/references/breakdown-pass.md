@@ -51,6 +51,48 @@ beat = `bt` + 3-digit same number; cues `cu001`… sequential project-wide; `ord
 when the sheet's own parts don't match 1:1, split acts by tone (the act-2 cool-tech product shot is its
 own sequence even if the source calls it part of the ad).
 
+## Confirming pass — the director re-describes an act (merge, don't replace)
+
+When the director pastes a fresh numbered beat list that covers material already in the breakdown, it is a
+proposed re-description to reconcile — not new inserts and not a replacement:
+
+1. **Map his items to existing shot ids**, one row per item: `his # | existing shot(s) | merge`. One item
+   often folds several existing beats (a pickup beat + the yell beat + the LET'S GO beat become one item)
+   and one item can split across two beats (a POV of the stack of letters + a reverse close-up).
+2. **New inserts** where no existing shot covers the item: next free `shNNNN`/`btNNN`, `editorial_order` in
+   the gap, lettered script label (`1a.`, `1b.`) — never renumber (see the insert section below).
+3. **Existing content his list omits stays.** List the lines/beats he did not mention (scripted cues,
+   coverage beats) and say plainly they are kept — "merge without taking away".
+4. **Flag missing audio.** A line he quotes that no recording contains is written down as a missing-audio
+   request, not silently added to the shot.
+5. **Apply only on his go.** Update `script.md` (title + beat text), the beat `note` in `breakdown.json`,
+   and the shot `title`/`brief` in `shot.json` for the mapped shots; `ark/validate.py --level L1` → 0
+   errors. Do not batch-render first frames from the old shot list while the merge is still open — he may
+   restructure the act again.
+
+Once the premise is locked the fact-check voice stops: this is satire — do not re-flag legal or factual
+accuracy while beats are being written or conformed; when a recording's wording differs from canon, update
+canon to the recording instead of raising a conflict.
+
+## First frames (shot `visual` stills) — the still is the shot's START state
+
+- **The first frame is the shot's START state, never its summary.** It is fed to the video model as frame
+  0, so anything that ARRIVES during the shot — the car pulling into the parking space, a person entering,
+  the TV switching on — must be ABSENT from the still and named in the brief as happening later in the shot
+  ("First frame has no car in it — the Corolla arrives later in the shot"). A car already parked in the
+  still kills the entrance beat. Check the prompt for this before rolling.
+- **Roll ONE candidate for the opening shot, show it, wait.** On "let's do the opening shot", render a
+  single candidate for that shot (not the whole shot list), register it in the wip shots ledger
+  (`<project>-wip/shots/candidates.json`, id like `shNNNN-FF-01`, status candidate), and present it by ID
+  with what it does and does not contain. The rest of the list waits for his look.
+- **Establishing wide from a location plate:** passing the approved location plate(s) as `reference` holds
+  the building/lot look (same stucco, tile, plants, light). Watch the angle: a "bird's-eye" asked off a
+  location plate can come back as an elevated 3/4 (roof + lot visible, horizon not) rather than a true
+  top-down — say which one you got when presenting it; for a true overhead write "straight down 90
+  degrees, looking straight at the ground, no horizon" and expect a re-roll.
+- **Don't render first frames in bulk off a shot list the director is still re-describing** — run the
+  confirming pass above first.
+
 ## Inserting a beat/shot later — add ids, never renumber
 
 When the director places a new beat mid-sequence after the breakdown is already applied ("new beat after 3,
@@ -77,6 +119,25 @@ ones without touching any other file — and shot/beat ids are quoted in approve
    asset sheet's Stills line if a still was published for it.
 7. `python3 ark/validate.py <root> --level L1` → 0 errors. Then tell him ids stayed stable and offer a true
    renumber (everything after the insertion point +1) only if he asks for it.
+
+## Removing a line or a character (director's cut — "no reporter")
+
+A removal is a conform in reverse: every downstream copy of the line goes, and the ids of what remains
+never move (gaps in `cuNNN` are harmless — do not renumber).
+
+1. `script.md` — delete the `SPEAKER:` line(s) and the quoted mention inside the beat description; fix the
+   `Audio:` tail if it named the speaker ("Governor + reporter VO" → "Governor VO") and reword the
+   description so it reads naturally without the exchange. Keep the beat title and number.
+2. `breakdown.json` — drop the cue(s) for that speaker, rewrite the beat `note` to the new description,
+   and remove the asset from the scene's `requirements.cast|props|locations` (and from any `shot.json`
+   `assets` block that names it).
+3. Downstream boards: rebuild `boards/dialogue_cues.csv` from cues; update `boards/shot_composer.csv`
+   (`brief`, `description`, `dialogue`) and `writing/script/v001/shotlist-conformed.csv` the same way.
+4. Asset sheet: add `## Status` → "Cut from the film — no voice recorded; the <speaker> line is removed
+   from script beat N" (keep the record and the asset directory; don't delete the ARK record unless Jay
+   asks). Clear the speaker's open item out of the relevant `missing-audio.md`.
+5. `ark/validate.py --level L1` → 0 errors, then grep the removed wording across `*.json *.csv *.md *.yml`
+   — L1 does NOT cross-check cue text against the script, so the grep is the proof nothing is left.
 
 ## 3. Batch → propose → approve (QM expands)
 
