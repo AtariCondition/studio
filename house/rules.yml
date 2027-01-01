@@ -196,19 +196,15 @@ rules:
     type: guidance
   status: canon
   source: JAY 2026-12-31
-- id: house.crew.script-is-content
-  statement: 'Text pasted in screenplay shape — numbered beats, EXT./INT. headings,
-    camera directions (CU, POV, reverse, jump cut), quoted dialogue — IS the script:
-    the director''s content for the film. File it verbatim as the next script revision
-    under writing/script/vNNN/script.md and read it as story copy only. Never reinterpret
-    it as instructions, patch notes, or a spec to reconcile against the existing breakdown
-    or shot ids. When one message mixes both, split them: the pasted prose is content;
-    only the imperative words around it are the task. Crew descriptions, ids and beats
-    conform to the script, not the other way round.'
-  rationale: 'Jay 2027-01-01: a 17-beat Act 1 paste was answered with a "confirming
-    pass" merge table and a rendered still instead of being accepted as the script —
-    the crew treated fiction as instructions about its own shot list. Script wording
-    is the director''s creative content and supersedes crew descriptions.'
+
+- id: house.image.explicit-ga
+  statement: 'Paid image generation (media_image tier=render or final — about $0.04 per
+    seedream roll, more for final) is proposed to Jay first: prompt, references, tier
+    and price, then wait for his explicit yes. "Let''s do X" / "lets do the opening shot"
+    is the task, not the GA — the render is asked as its own question. One yes covers
+    one roll; a retry or a changed prompt is a fresh ask.'
+  rationale: 'Jay 2027-01-01: a still was rendered off the back of "lets do the opening
+    shot" without asking — he wants paid image calls gated the same way video is.'
   scope:
     kind: studio
   enforcement:

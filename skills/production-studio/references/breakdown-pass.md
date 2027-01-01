@@ -23,7 +23,8 @@ Project-side recipe for the step between the director's beat sheet and shot work
 
 Write `writing/script/vNNN/script.md` as scene/beat descriptions (scene heading, synopsis, then per shot:
 `**N. Title** — description`, `Camera: … Audio: …`, speaker lines — no lengths) and record the shot list
-unchanged in order. Then:
+unchanged in order. When the director hands his own screenplay-shaped draft instead, that text is the
+script and is filed verbatim (see the screenplay-shaped paste section). Then:
 
 ```bash
 python3 quartermaster/qm.py --root <root> attest dev-script --note "script v001 locked: scene descriptions from Jay's shot list"
@@ -51,10 +52,30 @@ beat = `bt` + 3-digit same number; cues `cu001`… sequential project-wide; `ord
 when the sheet's own parts don't match 1:1, split acts by tone (the act-2 cool-tech product shot is its
 own sequence even if the source calls it part of the ad).
 
-## Confirming pass — the director re-describes an act (merge, don't replace)
+## Screenplay-shaped paste = the script (file it; do not map it)
 
-When the director pastes a fresh numbered beat list that covers material already in the breakdown, it is a
-proposed re-description to reconcile — not new inserts and not a replacement:
+A numbered list from the director that carries scene headings (`EXT.`/`INT.`), camera directions (CU, POV,
+reverse, jump cut), action and quoted dialogue is **script copy**, even when the sentence around it sounds
+like a task ("there are inserts we need to fill in too, lets do the opening shot"). An existing breakdown and
+its shot ids being in context does NOT make the paste a change-request against them — mapping it into a
+"your # → sh00xx" table and going off to render is the failure this section exists to stop.
+
+1. Split the message: the prose is content; only the imperative words around it are the task.
+2. Write it as the next `writing/script/vNNN/script.md` — his beat order and headings, spelling tidied only,
+   acts he did not touch carried over verbatim from the previous revision. Bump `project.json`
+   `script_revision` only if the crew is asked to; the file lands at the next version either way.
+3. Attach the recorded dialogue lines to the beats they belong to. Where his quoted line differs from the
+   take on file, keep the recorded wording and flag the difference in one line; a quoted line with no
+   recording is marked NEW (needs a read).
+4. `python3 ark/validate.py <root> --level L1` → 0 errors, then STOP. Conforming `breakdown.json`, shot
+   ids, briefs and cues to the new revision is the next step and waits for his go.
+
+## Confirming pass — only when he asks to merge a beat list into the existing breakdown
+
+When the director hands a numbered list as an explicit revision request ("merge with what's existing
+without taking away") rather than as script copy, it is a proposed re-description to reconcile — not new
+inserts and not a replacement. If the list is screenplay-shaped, it is the script (section above) and the
+merge is not run at all:
 
 1. **Map his items to existing shot ids**, one row per item: `his # | existing shot(s) | merge`. One item
    often folds several existing beats (a pickup beat + the yell beat + the LET'S GO beat become one item)
