@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://standards.lucasai.fyi/production-method/v1/frames.schema.json",
-  "title": "frameset frames manifest (<stem>_vNNN_frames.json) — Studio Production Method v1",
+  "title": "frameset frames manifest (<stem>_vNNN_frames.json) — ARK v1",
   "type": "object",
   "required": ["frames"],
   "properties": {

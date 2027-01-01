@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://standards.lucasai.fyi/production-method/v1/asset.schema.json",
-  "title": "asset.json — Studio Production Method v1",
+  "title": "asset.json — ARK v1",
   "type": "object",
   "required": ["schema_version", "asset_id", "type", "display_name"],
   "properties": {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://standards.lucasai.fyi/production-method/v1/verdicts.schema.json",
-  "title": "registries/verdicts.json — Studio Production Method v1 (approval / curation truth)",
+  "title": "registries/verdicts.json — ARK v1 (approval / curation truth)",
   "type": "object",
   "required": ["schema_version", "entries"],
   "properties": {

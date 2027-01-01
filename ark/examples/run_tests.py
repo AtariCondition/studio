@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for the Studio Production Method v1 reference validator.
+"""Regression tests for the ARK v1 reference validator.
 
 Usage: python3 run_tests.py
 Builds the example into a temp dir (examples/build_example.py) and runs positive + negative

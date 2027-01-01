@@ -28,7 +28,7 @@ tools/spec. The film itself is the beta test of this system; the repo is `/opt/d
 
 | Tool | Role | Rule of ownership |
 |---|---|---|
-| **ARK** (`ark/`, ex-SPMS) | the kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries | **all operational / file-hygiene rules live here and only here** |
+| **ARK** (`ark/`) | the kernel — file/folder structure, naming grammar, work/publish contract, locks, validation, versions, verdicts, receipts, deliveries | **all operational / file-hygiene rules live here and only here** |
 | **QUARTERMASTER / QM** (`quartermaster/`) | the front-of-house checklist/progress board — phases, steps, unlocks, stalls, handoff readiness | holds only plan choices (steps, edits, cancels, attestations, notes); derives everything else from ARK/TRUTHBOOK; gates read ARK rules, never restate them |
 | **TRUTHBOOK** (`truthbook/`, ex-HOUSE RULES/production bible) | the book — project soul (prose), story-world canon (facts: era, condition, palette, banned), department rules + prompt discipline (recipes, forbidden terms, negatives), references-with-metadata, intake→canon loop, compile+lint | owns truth + the instructions the AI executes to generative models; **no assets** (assets live in ARK and are linked by productRef pins) |
 

@@ -3,9 +3,15 @@ Business Source License 1.1
 Parameters
 
 Licensor:             Jay Lucas (GitHub: AtariCondition)
-Licensed Work:        Studio Production Method (SPMS) v1 — STANDARD.md, ADOPTION.md, JSON Schemas,
-                      seeds, validate.py, spms_publish.py, verify_delivery.py, example project and
-                      tests, the Hermes skill bundle and the standards-guard plugin.
+Licensed Work:        Production Studio for Hermes Agent (PSHA) — as released 2026-12-31: ARK v1.0,
+                      QUARTERMASTER v0.1.14, TRUTHBOOK v0.1.4, HOUSE v0.1.3 — the ARK kernel (ark/:
+                      STANDARD.md,
+                      ADOPTION.md, JSON Schemas, seeds, validate.py, spms_publish.py, verify_delivery.py,
+                      schemas_bundle.py, example project and tests), QUARTERMASTER (quartermaster/: qm.py,
+                      SPEC.md, schemas, tests), TRUTHBOOK (truthbook/: tb.py, SPEC.md, schemas, tests),
+                      the house pack (house/), docs/ (production spec, ADRs, DEV-GUIDE), tools/,
+                      run_tests.py, tests/, the Hermes production-studio skill bundle
+                      (skills/production-studio/) and the standards-guard plugin.
                       The Licensed Work is © 2026 Jay Lucas.
 Additional Use Grant: You may make production use of the Licensed Work for any purpose, including
                       commercial and internal business use, and including creating and selling
@@ -16,7 +22,7 @@ Additional Use Grant: You may make production use of the Licensed Work for any p
                       paid product or service. Works produced using the Licensed Work are not
                       derivative works of the Licensed Work and carry no obligations under this
                       License.
-Change Date:          December 27, 2030
+Change Date:          December 31, 2030
 Change License:       Apache License, Version 2.0
 
 For commercial licensing of the Licensed Work itself (resale, OEM, hosted service), contact the

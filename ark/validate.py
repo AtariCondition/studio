@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""validate.py — reference validator for Studio Production Method v1.
+"""validate.py — reference validator for ARK v1.
 
 Usage: python3 validate.py <project_root> --level L1|L2 [--historical] [--json]
 
@@ -63,7 +63,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                                 'type': 'string'},
                                       'type': {'enum': ['chr', 'prp', 'loc', 'fx']}},
                        'required': ['schema_version', 'asset_id', 'type', 'display_name'],
-                       'title': 'asset.json — Studio Production Method v1',
+                       'title': 'asset.json — ARK v1',
                        'type': 'object'},
  'breakdown.schema.json': {'$id': 'https://standards.lucasai.fyi/production-method/v1/breakdown.schema.json',
                            '$schema': 'https://json-schema.org/draft/2020-12/schema',
@@ -208,8 +208,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                         'project_id',
                                         'script_revision',
                                         'scenes'],
-                           'title': 'breakdown.json — Studio Production Method v1 (script '
-                                    'breakdown = master guide)',
+                           'title': 'breakdown.json — ARK v1 (script breakdown = master guide)',
                            'type': 'object'},
  'cast.schema.json': {'$defs': {'binding': {'additionalProperties': True,
                                             'properties': {'payload_role': {'default': 'primary',
@@ -309,8 +308,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                                     'type': 'object'},
                                      'schema_version': {'const': '1.0'}},
                       'required': ['schema_version', 'characters'],
-                      'title': 'registries/cast.json — Studio Production Method v1 (character '
-                               'binding sheet)',
+                      'title': 'registries/cast.json — ARK v1 (character binding sheet)',
                       'type': 'object'},
  'delivery.schema.json': {'$defs': {'productRef': {'oneOf': [{'additionalProperties': True,
                                                               'not': {'anyOf': [{'required': ['sequence_id']},
@@ -486,8 +484,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                        'frozen_at',
                                        'contents',
                                        'source_refs'],
-                          'title': 'deliverables/<package>/vNNN/delivery.json — Studio Production '
-                                   'Method v1',
+                          'title': 'deliverables/<package>/vNNN/delivery.json — ARK v1',
                           'type': 'object'},
  'drafts.schema.json': {'$defs': {'productRef': {'oneOf': [{'additionalProperties': True,
                                                             'not': {'anyOf': [{'required': ['sequence_id']},
@@ -621,8 +618,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                                    'type': 'object'},
                                        'schema_version': {'const': '1.0'}},
                         'required': ['schema_version', 'entries'],
-                        'title': 'registries/drafts.json — Studio Production Method v1 '
-                                 '(draft→final model lock)',
+                        'title': 'registries/drafts.json — ARK v1 (draft→final model lock)',
                         'type': 'object'},
  'frames.schema.json': {'$id': 'https://standards.lucasai.fyi/production-method/v1/frames.schema.json',
                         '$schema': 'https://json-schema.org/draft/2020-12/schema',
@@ -652,8 +648,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                                   'minItems': 1,
                                                   'type': 'array'}},
                         'required': ['frames'],
-                        'title': 'frameset frames manifest (<stem>_vNNN_frames.json) — Studio '
-                                 'Production Method v1',
+                        'title': 'frameset frames manifest (<stem>_vNNN_frames.json) — ARK v1',
                         'type': 'object'},
  'project.schema.json': {'$id': 'https://standards.lucasai.fyi/production-method/v1/project.schema.json',
                          '$schema': 'https://json-schema.org/draft/2020-12/schema',
@@ -776,7 +771,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                       'format',
                                       'script_revision',
                                       'entries'],
-                         'title': 'project.json — Studio Production Method v1',
+                         'title': 'project.json — ARK v1',
                          'type': 'object'},
  'publish-manifest.schema.json': {'$defs': {'productRef': {'oneOf': [{'additionalProperties': True,
                                                                       'not': {'anyOf': [{'required': ['sequence_id']},
@@ -1107,8 +1102,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                                'payloads',
                                                'dependencies',
                                                'provenance'],
-                                  'title': 'publish/<step>/<product>/vNNN/manifest.json — Studio '
-                                           'Production Method v1',
+                                  'title': 'publish/<step>/<product>/vNNN/manifest.json — ARK v1',
                                   'type': 'object'},
  'run-receipt.schema.json': {'$defs': {'productRef': {'oneOf': [{'additionalProperties': True,
                                                                  'not': {'anyOf': [{'required': ['sequence_id']},
@@ -1272,7 +1266,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                           'params',
                                           'inputs',
                                           'outputs'],
-                             'title': 'work/<step>/<run_id>/run.json — Studio Production Method v1',
+                             'title': 'work/<step>/<run_id>/run.json — ARK v1',
                              'type': 'object'},
  'shot.schema.json': {'$defs': {'beatRef': {'additionalProperties': False,
                                             'properties': {'beat_id': {'pattern': '^bt[0-9]{3}$',
@@ -1404,7 +1398,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                    'inputs',
                                    'tasks',
                                    'acceptance_checks'],
-                      'title': 'shot.json — Studio Production Method v1',
+                      'title': 'shot.json — ARK v1',
                       'type': 'object'},
  'verdicts.schema.json': {'$id': 'https://standards.lucasai.fyi/production-method/v1/verdicts.schema.json',
                           '$schema': 'https://json-schema.org/draft/2020-12/schema',
@@ -1448,8 +1442,7 @@ _EMBEDDED_SCHEMAS = {'asset.schema.json': {'$id': 'https://standards.lucasai.fyi
                                                      'type': 'object'},
                                          'schema_version': {'const': '1.0'}},
                           'required': ['schema_version', 'entries'],
-                          'title': 'registries/verdicts.json — Studio Production Method v1 '
-                                   '(approval / curation truth)',
+                          'title': 'registries/verdicts.json — ARK v1 (approval / curation truth)',
                           'type': 'object'}}
 # <<SCHEMAS-BUNDLE-END>>
 

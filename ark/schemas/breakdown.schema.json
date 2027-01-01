@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://standards.lucasai.fyi/production-method/v1/breakdown.schema.json",
-  "title": "breakdown.json — Studio Production Method v1 (script breakdown = master guide)",
+  "title": "breakdown.json — ARK v1 (script breakdown = master guide)",
   "type": "object",
   "required": ["schema_version", "project_id", "script_revision", "scenes"],
   "properties": {

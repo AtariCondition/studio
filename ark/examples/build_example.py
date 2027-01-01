@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the worked example project for Studio Production Method v1.
+"""Build the worked example project for ARK v1.
 
 Usage: python3 build_example.py [--out <dir>] [--force]
 Default output: <this script's dir>/example-project
@@ -123,7 +123,7 @@ def build(root: Path, force: bool = False) -> None:
     # ---------------- project documents -----------------------------------
     wj(root / "project.json", {
         "schema_version": "1.0", "project_id": "example-project",
-        "title": "Example Project — worked example for Studio Production Method v1",
+        "title": "Example Project — worked example for ARK v1",
         "format": {"frame_rate": "24/1", "master_width": 1080, "master_height": 1920,
                    "audio_sample_rate": 48000, "aspect": "9:16 portrait", "color_space": "sRGB"},
         "products": {"design": ["look-90s-skater"], "voice": ["dialogue-ava"], "visual": ["first-frame"],

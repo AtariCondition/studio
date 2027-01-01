@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recipient-side verification for a Studio Production Method v1 delivery package.
+"""Recipient-side verification for a ARK v1 delivery package.
 
 Usage: python3 verify_delivery.py <delivery_dir>
 

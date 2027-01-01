@@ -1,5 +1,19 @@
 # Studio changelog
 
+## 2026-12-31 — Naming: Production Studio (PSHA) and ARK; the SPMS name retired
+
+- ADR 0006 records the naming history: the original file-system-only standard was **Studio
+  Production Method (SPMS)**; through iteration that spec became the kernel **ARK**, and with
+  QUARTERMASTER and TRUTHBOOK added the bundle is **Production Studio for Hermes Agent (PSHA)**.
+- LICENSE: Licensed Work restated as Production Studio for Hermes Agent (PSHA) — as released
+  2026-12-31: ARK v1.0, QUARTERMASTER v0.1.14, TRUTHBOOK v0.1.4, HOUSE v0.1.3; Change Date set to
+  December 31, 2030 (four years from publication).
+- Swept the retired name from prose: schema titles → "… — ARK v1", `ark/STANDARD.md` → "ARK —
+  Standard v1.0", ADOPTION/paths → `ark/`, docstrings and the example project title.
+- Left on purpose (contract identifiers, see ADR 0006): `metadata.spms`, `spms_publish.py`,
+  `.spms-generated`, `spms_apply`, test/temp names, schema `$id` paths; and historical records
+  (CHANGELOGs, reviews, memos).
+
 ## 2026-12-28 — Production Studio protocol is the operative skill; SPMS skill removed
 
 - Installed Hermes skill is now **`production-studio`** ("Use when running a Production Studio

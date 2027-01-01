@@ -99,7 +99,7 @@ rules are the contract. `quartermaster/SPEC.md §0` and `truthbook/SPEC.md §0` 
 for running a production (ARK rules, QM checklist, TRUTHBOOK truth+prompts, house pack) and for building or
 changing the tools. It bundles `references/STANDARD.md` + `references/ADOPTION.md`, the QM/TRUTHBOOK
 references, and `scripts/` (validate.py, spms_publish.py, verify_delivery.py, schemas_bundle.py). Install it
-with Hermes or load it directly. The older SPMS `production-method` skill is retired and removed.
+with Hermes or load it directly. The older `production-method` skill is retired and removed.
 
 ## License
 

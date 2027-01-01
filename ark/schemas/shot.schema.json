@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://standards.lucasai.fyi/production-method/v1/shot.schema.json",
-  "title": "shot.json — Studio Production Method v1",
+  "title": "shot.json — ARK v1",
   "$defs": {
     "step": {"enum": ["design", "voice", "visual", "motion", "sound", "edit"]},
     "version": {"type": "string", "pattern": "^v(00[1-9]|0[1-9][0-9]|[1-9][0-9]{2})$"},
