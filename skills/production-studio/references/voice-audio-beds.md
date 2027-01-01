@@ -49,7 +49,7 @@ at the right second.
 - **Conforming after a script edit (the conform pass — propose it and wait for Jay's GA; it edits the record, not
   just prose).** The script is not the only place dialogue is quoted; an edited line is not conformed until every
   downstream copy agrees. After editing `writing/script/v001/script.md`:
-  1. `breakdown.json` scene `cues` — update `text` on the existing cue id (ids are stable, never renumber). A shot
+  1. `breakdown.json` scene `cues` — update `text` on the existing cue id (ids are stable, never renumber — drop the surplus ids when an edit removes lines; gaps are harmless). A shot
      that gained lines gets NEW cues with the next free sequential `cuNNN` ids, inserted in script order inside the
      beat; fill `beat_id` + `script_ref` (`<scene>/shNNNN`). Rebuild `boards/dialogue_cues.csv` from the cues
      (`cue,speaker,text,scene,script_ref`).
@@ -163,7 +163,7 @@ When Jay says to put the non-word clips in as stock sounds the character can use
 - **ARK work-output grammar** applies to every file in a run dir:
   `<asset_id>_<step>[_<product>]_<run_id>[_<label>].<ext>` — and `<label>` is `[a-z0-9]+` only (no dashes).
   For `step: voice`, `product: stock-sounds`: `chr-mother_voice_stock-sounds_r-9c1d2e3f_01.wav` … `_07.wav`.
-  A friendly name like `chr-mother_stock_01.wav` fails L1 ("violates the work output grammar").
+  A friendly name like `chr-mother_stock_01.wav` fails L1 ("violates the work output grammar"). The validator builds the expected base from the receipt's own `product` field, so the `product` slug in `run.json` must be identical to the token in the filenames — a receipt saying `press-conference-short` with files named `…_press-short_…` fails L1 on every output; pick one short slug and use it in both places.
 - **Every file in the run dir must be listed in `run.json` `outputs`** — including the index ledger JSON;
   rename it into the grammar (`…_index.json`) and declare it with `kind: "data"`, else L1 says
   "undeclared file in run directory". A run dir with no `run.json` at all is an L1 error too.
@@ -266,6 +266,59 @@ and expect **zero matches**: every take is new dialogue, so `match` has nothing 
    force it into a beat to make the match look complete.
 4. Conform the same downstream copies as any script edit (cues, beat notes, shot briefs, `shot_composer.csv`,
    `shotlist-conformed.csv`, `dialogue_cues.csv`) and finish on `validate.py --level L1` clean.
+
+## Long-take speech used as a background bed (coverage, not per-beat lines)
+
+A recording can be a continuous speech (press conference, TV/radio broadcast, one-take address)
+rather than a list of scripted lines. Do not slice it into per-beat lines to chase the script's
+quoted snippets — those snippets were placeholders. The recording is a **bed under the whole scene**
+(the TV/radio in the room), and the edit picks from it.
+
+1. **Ask before mapping when it's a speech.** A 40–60 s take with 15+ consecutive sentences is
+   coverage; confirm the intent (what plays, where it sits) instead of proposing a beat-by-beat cut.
+   Jay's usual shape: the take runs in the background while the character moves through the space
+   (settling in, picking up a mess, looking at mail), and one named line lands on a named beat
+   ("the $1,000 fine line is going while she looks at her bills").
+2. **Map by anchors, in recorded order.** Put takes 01..N across the beats where the broadcast plays;
+   the anchor line Jay named pins its take to that beat. Beats that had no dialogue can take a line
+   from the bed (the shot's audio note becomes `Room tone + <SPEAKER> VO`).
+3. **Write the script/beat note as coverage:** "a long take for coverage, running under the scene —
+   not all of it is read through; cut in the edit; <anchor line> lands on beat N".
+4. **Drop scripted lines the recording doesn't have** (they were placeholders) and remove their cues;
+   drop the surplus cue ids (ids are stable, gaps are harmless), or reuse a dropped id for a new line in the same beat.
+5. **Lines the script has that this recording doesn't** stay open as missing-audio items — check
+   whether they belong to another speaker (a reporter's question is not in the governor's file).
+6. **Flag any spoken fact that conflicts with canon** (an age range, a number, a name): record it on
+   `work/voice/<chr>/missing-audio.md` and ask Jay which wins — never silently rewrite canon or
+   quietly keep the old number. **Satire exception (Jay):** a mismatch between the recording and the
+   real-world statute / news text is NOT a question to raise — "stop bothering me about the law. this is
+   a satire." Align canon to what the recording says (propose + approve a superseding fact by id, e.g.
+   `law-ab435` → "teens up to 16 years old") and drop the conflict line from `missing-audio.md`.
+   In-world canon facts (a character's age, the fine amount) still get the question.
+
+**Two voice runs for one character (pitfall).** Build `clips.json` from every run index (promo +
+press conference), giving each run its own id prefix. `match` scores text only, so a line whose text
+exists in both runs can land on the wrong run's clip — read the plan back and confirm every clip id
+belongs to the expected run. An "unused clip" question right after you typed the line list usually
+means a line was clobbered (a copy/paste overwrote one entry), not a real spare take.
+
+## Superseding a voice run when a shorter edit arrives
+
+Jay sometimes re-edits a recording himself (a shorter cut of the same speech) and asks you to re-evaluate.
+
+1. Slice the new master the same way (energy split → per-clip ASR → RMS/intensity band) and file it as its OWN
+   run dir with its own `product` slug (e.g. `press-short`); the slug must match the filenames (pitfall above).
+   Never overwrite or delete the earlier run — leave it in ARK and mark it superseded in the index and
+   `missing-audio.md` ("superseded: not used by cues").
+2. Re-run the conform (→ Conforming after a script edit) against the new segments: rewrite the beats' script
+   text and rebuild the scene's cues, briefs, beat notes, `dialogue_cues.csv`, `shot_composer.csv`,
+   `shotlist-conformed.csv`. A segment of the new cut can bundle two lines the script carried separately
+   (the fine amount + "law enforcement will be on the lookout") — the shot takes the whole clip as its one
+   line and the script line becomes the segment's full text.
+3. Rebuild `work/voice/<chr>/clips.json` from the CURRENT runs only (new run + the other live runs such as
+   promo). Leaving the superseded run in gives duplicate text and `match` can pick the wrong clip.
+4. Re-run `voice_bed.py match`, update `missing-audio.md` (superseded run, still-open missing lines for other
+   speakers, any canon conflict the new wording creates), then `ark/validate.py --level L1` clean.
 
 ## Video model audio — LTX notes (voice consistency)
 

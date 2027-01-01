@@ -51,6 +51,33 @@ beat = `bt` + 3-digit same number; cues `cu001`… sequential project-wide; `ord
 when the sheet's own parts don't match 1:1, split acts by tone (the act-2 cool-tech product shot is its
 own sequence even if the source calls it part of the ad).
 
+## Inserting a beat/shot later — add ids, never renumber
+
+When the director places a new beat mid-sequence after the breakdown is already applied ("new beat after 3,
+slide the rest down"), do NOT shift the existing ids. `editorial_order` is a planning hint only (the schema
+says so and the validator does not reconcile it with shot ids), so a new shot can sit between two existing
+ones without touching any other file — and shot/beat ids are quoted in approved truthbook batches,
+`work/voice/*` plans, asset sheets and the QM event log, so a renumber breaks references for no gain.
+
+1. Take the **next free ids** (`bt032`, `sh0032` — one past the current max) and an `editorial_order`
+   between the neighbours (e.g. 35 between 30 and 40). In `script.md` label the beat **`3a.`** so readers
+   see where it sits without renumbering the beats after it.
+2. `sequences/<sq>/shots/<new-sh>/shot.json` — same shape as any shot: `scene_refs`, `beats`, `assets`
+   (cast/props/locations), `brief` (`<description> Camera: … Audio: … Notes: …`), `planned_length_frames: 1`.
+3. `breakdown.json` — insert the new beat (`{beat_id, note: "#3a Title: …"}`) and the new
+   `{sequence_id, shot_id}` entry at their **position in the scene's lists** (after the preceding beat/shot),
+   not appended at the end.
+4. `script.md` — insert the beat block right before the next existing beat heading; leave the following
+   beats' numbers alone.
+5. `boards/shot_composer.csv` — new row inserted after the preceding shot's row (brief + `assets` column
+   `chr-…;prp-…;loc-…`). `writing/script/v001/shotlist-conformed.csv` — new row with the same position,
+   `beat_id` = the new id, `shot_no` = the label (`3a`).
+6. Wip ledger (`<project>-wip/shots/candidates.json` or the asset's ledger): point any already-accepted
+   candidate at the new shot id (status "accepted — first frame for <shot> (beat <label>)"); update the
+   asset sheet's Stills line if a still was published for it.
+7. `python3 ark/validate.py <root> --level L1` → 0 errors. Then tell him ids stayed stable and offer a true
+   renumber (everything after the insertion point +1) only if he asks for it.
+
 ## 3. Batch → propose → approve (QM expands)
 
 Batch payload (`--file` JSON):
