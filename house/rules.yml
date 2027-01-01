@@ -177,3 +177,22 @@ rules:
     type: guidance
   status: canon
   source: JAY 2026-12-31
+- id: house.video.explicit-ga
+  statement: 'Video generation (media_video, any mode, any model) runs only on Jay''s
+    explicit per-clip go-ahead — a message that says so ("GA the video", "arm me",
+    "render it"); never inferred from "let''s do", "sounds good", a thumbs-up, or
+    the agent''s own readiness. One GA covers one job: still + audio + prompt + model
+    + duration; any change to those needs a fresh GA. The only autonomous action allowed
+    is retrying the identical call after a retryable failure that burned ~0 Spark,
+    up to 3 attempts, then stop and report. Each GA is recorded in the project''s
+    work/video-approvals.json (job -> Jay''s GA words).'
+  rationale: 'Jay 2026-12-31: the /video-arm slash-command gate was disabled (code
+    kept, media_video.require_arm) and the agent holds the gate itself; the task is
+    to not run video willy-nilly while still being able to retry a stalled job without
+    re-arming.'
+  scope:
+    kind: studio
+  enforcement:
+    type: guidance
+  status: canon
+  source: JAY 2026-12-31
