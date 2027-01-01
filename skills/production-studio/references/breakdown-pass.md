@@ -14,11 +14,9 @@ Project-side recipe for the step between the director's beat sheet and shot work
 - Keep every row's detail verbatim (visual, camera/motion, audio, notes, dialogue). Never drop a detail;
   only edits are director-ordered conflict fixes.
 - Conflicts with approved canon: list them before proposing (`car: Corolla vs canon Camry`; `son: 13 vs 15`;
-  `fine: $1,000 vs $490`; real brand in a line vs canon prop description) and let him rule on each. Where
-  he says "update to the shot list version", replace only the conflicting canon fact (same `id`, new
-  statement) and KEEP the canon detail that the sheet lacks. Where canon text is more fleshed out (e.g. the
-  prop description when the sheet names a real brand), canon wins and the sheet line is rewritten to it —
-  never import a real trademark into a prompt or a cue.
+  `fine: $1,000 vs $490`) and let him rule on each. Where he says "update to the shot list version",
+  replace only the conflicting canon fact (same `id`, new statement) and KEEP the canon detail that the
+  sheet lacks. Where canon text is more fleshed out, canon wins and the sheet line is rewritten to it.
 - If he says timing happens in editing: drop the Time column, leave `planned_length_frames` at placeholder 1.
 
 ## 1. Lock the script (dev-script attest)

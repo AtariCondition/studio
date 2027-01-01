@@ -46,12 +46,28 @@ at the right second.
   closes only when it leaves `questions`.
 - Unused takes with no shot (alt reads, extra drafts) are listed the same way, as questions — keep them as alt takes,
   do not delete them.
-- **Conforming after a script edit:** the script is not the only place dialogue is quoted. After changing a line in
-  `writing/script/v001/script.md` the same pass has to bring the downstream copies into line so the record does not
-  contradict itself: `breakdown.json` → scene `cues` (cue_id/speaker/text/beat/script_ref),
-  `truthbook/breakdowns/<id>.yml` (canon, tied to an approved proposal + `script_revision` — needs a new proposal to
-  change), `boards/dialogue_cues.csv` and `boards/shot_composer.csv`, and any `shot.json` `brief` that quotes the line.
-  Until then the validator passes but the cues still carry the old words and the voice match reads stale text.
+- **Conforming after a script edit (the conform pass — propose it and wait for Jay's GA; it edits the record, not
+  just prose).** The script is not the only place dialogue is quoted; an edited line is not conformed until every
+  downstream copy agrees. After editing `writing/script/v001/script.md`:
+  1. `breakdown.json` scene `cues` — update `text` on the existing cue id (ids are stable, never renumber). A shot
+     that gained lines gets NEW cues with the next free sequential `cuNNN` ids, inserted in script order inside the
+     beat; fill `beat_id` + `script_ref` (`<scene>/shNNNN`). Rebuild `boards/dialogue_cues.csv` from the cues
+     (`cue,speaker,text,scene,script_ref`).
+  2. `breakdown.json` beat `note` fields — they quote the beat description (`#N Title: <description>`), so they
+     carry the old dialogue too; regenerate the description part from the shot brief, keeping the `#N Title: ` prefix.
+  3. `shot.json` `brief` for every affected shot — the brief is what the model reads; edit the quoted line in place
+     and keep the `Camera: … Audio: … Notes: …` tail.
+  4. `boards/shot_composer.csv` `brief` column (same brief text) and `writing/script/v001/shotlist-conformed.csv` —
+     `description` = the brief up to ` Camera: `; `dialogue` = that shot's cues joined `" | "` as `speaker: text`
+     (asset ids, script order).
+  5. `assets/<chr>/asset.md` — a `- Lines:` field can quote an old line verbatim.
+  6. `truthbook/breakdowns/<id>.yml` carries only assets/scenes/shots — no dialogue text — so a dialogue-only
+     conform needs no new truthbook proposal and no canon change.
+  7. Verify: `grep -rn '<old wording>' --include=*.json --include=*.csv --include=*.md --include=*.yml <project>`
+     returns only titles you deliberately kept, then `ark/validate.py --level L1` and `tb.py doctor`. L1 passing does
+     NOT prove the conform — the validator does not cross-check cue text against the script; the grep is the check.
+  Shot/beat titles derived from an old line (e.g. a beat named after the line it used to carry) stay unless Jay
+  renames them: mention them as leftovers, don't silently rewrite titles.
 4. **Place** — per shot, choose a local offset (ms) for the line (e.g. 0.2 s after the cut, or
    1.0 s when the action beat lands later). Propose offsets from the scene description and let
    Jay approve or nudge. **Silence is computed, never baked into the clip**: leading silence =
@@ -226,8 +242,30 @@ When the recording is a fuller / newer dialogue pass than the script draft, Jay'
 3. Re-run `voice_bed.py match` against the new lines — it should collapse to nearly every shot matched.
    Whatever stays unmatched is a real question (e.g. a line that only exists fused inside another take).
 4. Downstream copies of the old dialogue are NOT touched by the script edit: `breakdown.json`
-   `cues[].text`, `boards/dialogue_cues.csv`, the shot `brief` quotes. Flag them for a conform pass / new
-   breakdown proposal — don't silently edit canon.
+   `cues[].text` + beat `note`s, `boards/dialogue_cues.csv`, `boards/shot_composer.csv`, the shot `brief`
+   quotes, `shotlist-conformed.csv`, `asset.md` `Lines:`. Propose the conform pass and run it on Jay's GA —
+   full checklist above (→ Conforming after a script edit). A dialogue-only conform needs no truthbook
+   proposal: the breakdown batch holds no dialogue text.
+
+## A new character with no script lines yet (coverage recordings)
+
+When Jay drops a new character's line file for someone the script doesn't speak for yet, run the same load
+pipeline (slice by energy → per-clip ASR → `line-takes` ARK run → `asset.md` section → `work/voice/<chr>/clips.json`)
+and expect **zero matches**: every take is new dialogue, so `match` has nothing to compare against.
+
+1. **Propose the beat mapping from take order, then wait for confirmation.** The session is recorded in shot
+   order, so lay the takes against the beat descriptions of the act the character belongs to (beat N → lines in
+   the order recorded) and list it for Jay to confirm. Only after he confirms run the conform — this is the same
+   GA gate as any script edit; don't write new cues unprompted.
+2. **Speaker tag = the asset's short uppercase name** (`chr-admom` → `ADMOM:`, like `JOCK:`/`MOTHER:`). New cues
+   take the next free `cuNNN` ids, inserted in script order inside the beat; shots may get two lines each (use
+   `"lines": [...]` with placeholder offsets in `shots_audio.json`).
+3. **Extra takes are deliberate coverage.** Jay records lines for background mixing and one-off comments — an
+   exclamation like "Ah!" that fits no cue is not a missing-audio problem and not garbage: leave it unassigned,
+   list it under `work/voice/<chr>/missing-audio.md` as unclaimed coverage (reaction / background), and never
+   force it into a beat to make the match look complete.
+4. Conform the same downstream copies as any script edit (cues, beat notes, shot briefs, `shot_composer.csv`,
+   `shotlist-conformed.csv`, `dialogue_cues.csv`) and finish on `validate.py --level L1` clean.
 
 ## Video model audio — LTX notes (voice consistency)
 

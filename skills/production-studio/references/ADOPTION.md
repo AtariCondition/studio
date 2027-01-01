@@ -1,9 +1,9 @@
-# Adopting ARK v1
+# Adopting Studio Production Method v1
 
 Self-contained standard package — copy it or point an agent at it from any environment.
 
 ```
-ark/
+production-method-v1/
   STANDARD.md                  # the normative spec (read first)
   schemas/*.schema.json        # JSON Schema 2020-12 (11 files): project, breakdown, asset, shot,
                                #   publish-manifest, run-receipt, delivery, verdicts, cast, drafts, frames
@@ -30,7 +30,7 @@ python3 validate.py <root> --level L2    # validate a project (level is required
 
 ## 2. Adopt on a new project (5 steps)
 
-1. **Copy the package**: `cp -r ark <workspace>/standards/`
+1. **Copy the package**: `cp -r production-method-v1 <workspace>/standards/`
 2. **Scaffold the project root** (folder name = `project_id`):
    ```
    <project_id>/
@@ -55,7 +55,7 @@ python3 validate.py <root> --level L2    # validate a project (level is required
 
 ## 3. Agent bootstrap prompt (paste into any Hermes/AI session)
 
-> Adopt the ARK v1 standard at `<path-to>/ark/STANDARD.md`.
+> Adopt the Studio Production Method v1 standard at `<path-to>/production-method-v1/STANDARD.md`.
 > Read STANDARD.md, the schemas, then `project.json` and follow the authoritative read path
 > (§12): project.json → project.md → breakdown.json → shot.json/asset.json → resolve each input
 > **pin** (ref + payload_role + sha256) through its publish manifest → confirm the **selected

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""spms_publish.py — reference Production Studio (ARK v1) publisher (implements STANDARD.md §9 protocol).
+"""spms_publish.py — reference SPMS v1 publisher (implements STANDARD.md §9 protocol).
 
 Usage:
   python3 spms_publish.py <project_root> <staging_dir> \

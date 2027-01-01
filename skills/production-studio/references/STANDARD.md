@@ -1,4 +1,4 @@
-# ARK — Standard v1.0
+# Studio Production Method — Standard v1.0
 
 Status: **Draft v1.0** — normative reference for the studio; lock (per §14) after the pilot
 checklist passes on a real production.
