@@ -1,0 +1,20 @@
+schema_version: '1.0'
+id: still-render
+model: seedream-5-5
+steps:
+- visual
+description: 'Render-tier first frame (seedream): reference contract (sheet = likeness+costume), camera/framing, subject+action, out-of-frame, lighting, palette, style, scale, continuity, negatives.'
+template: 'Reference contract: {subject}. Setting: {setting}. Framing: {framing}. Lighting: {lighting}. Palette: {palette}. Style: {style}. Scale: {scale}. Continuity: {continuity}. Avoid: {negatives}.'
+slots:
+- subject
+- setting
+- framing
+- lighting
+- palette
+- style
+- scale
+- continuity
+- negatives
+status: canon
+version: 0.1.0
+output: still

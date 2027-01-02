@@ -58,6 +58,7 @@ pitfalls:
 - No readable text or trademarks otherwise.
 recipes:
 - still-edit
+- still-render
 status: canon
 source: JAY 2027-01-02 (sc010 first-frame session); media-ladder
 version: 0.1.0
