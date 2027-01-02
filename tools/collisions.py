@@ -99,33 +99,25 @@ def scan(root: Path) -> list[dict]:
                             detail=f"shots {ids} share editorial_order {o}",
                             question="Which shot runs first?"))
 
-    # C2 script beat number order vs shot run order (notes carry '#N ...')
-    beat_note = {}
-    for sc in bd.get("scenes") or []:
-        for bt in sc.get("beats") or []:
-            m = re.match(r"\s*#\s*([0-9]+[a-z]?)", str(bt.get("note", "")))
-            if m:
-                beat_note[bt["beat_id"]] = m.group(1)
-    seq_nums = []
-    for s in by_order:
-        for b in s["beats"]:
-            n = beat_note.get(b)
-            if n is not None:
-                seq_nums.append((n, s["shot"]))
-    # numeric compare (strip letters)
-    def key(n):
-        m = re.match(r"([0-9]+)", n)
-        return int(m.group(1)) if m else 0
+    # C2 script number order (shotlist shot_no column) vs shot run order
+    sl_p = root / "writing" / "script" / "v001" / "shotlist-conformed.csv"
+    shot_no = {}
+    if sl_p.exists():
+        for r in csv.DictReader(sl_p.open(encoding="utf-8", newline="")):
+            shot_no[r.get("shot_id")] = str(r.get("shot_no", "")).strip()
+    def _num(x):
+        m = re.match(r"([0-9]+)", str(x))
+        return int(m.group(1)) if m else None
+    seq_nums = [(shot_no.get(s["shot"], ""), s["shot"]) for s in by_order if _num(shot_no.get(s["shot"], "")) is not None]
     for i in range(1, len(seq_nums)):
         prev, cur = seq_nums[i - 1], seq_nums[i]
-        if key(cur[0]) < key(prev[0]):
+        if _num(cur[0]) < _num(prev[0]):
             out.append(dict(kind="order-collision", where="script-order",
-                            detail=f"shot {cur[1]} (#{cur[0]}) runs after shot {prev[1]} (#{prev[0]}) — script order is the other way",
+                            detail=f"shot {cur[1]} (shot_no {cur[0]}) runs after shot {prev[1]} (shot_no {prev[0]}) — script order is the other way",
                             question="Follow the script order or the shot run order?"))
-    have = {n for n, _ in seq_nums}
+    have = {_num(n) for n, _ in seq_nums}
     for want in script_numbers(root):
-        base = re.match(r"([0-9]+)", want).group(1)
-        if not any(re.match(r"([0-9]+)", x).group(1) == base for x in have):
+        if _num(want) not in have:
             out.append(dict(kind="missing-shot", where="script",
                             detail=f"script beat #{want} has no shot in the run order",
                             question="Add a shot for this beat, or drop the beat from the script?"))
@@ -144,7 +136,7 @@ def scan(root: Path) -> list[dict]:
 
     # C4 cues pointing at missing shots / beats
     shots_set = {s["shot"] for s in shots}
-    beats_set = set(beat_note) | {b for s in shots for b in s["beats"]}
+    beats_set = {b for s in shots for b in s["beats"]}
     for sc in bd.get("scenes") or []:
         for cu in sc.get("cues") or []:
             ref = str(cu.get("script_ref", ""))
