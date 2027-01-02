@@ -1,0 +1,51 @@
+schema_version: '1.0'
+id: seedream-5-5
+title: Seedream 5.5 (Sogni render tier — default still workhorse, 2K)
+kind: image
+provider: sogni
+models:
+- seedream-5-5
+cost_note: ~8.4 Spark (~$0.042) per roll at 2K; up to 10 reference slots
+prompt_style:
+  order:
+  - reference contract (what picture 1 is, what to ignore)
+  - framing / camera
+  - subject + costume from the sheet
+  - action
+  - what is explicitly out of frame
+  - lighting + grade
+  - negatives
+  notes:
+  - 'Character sheet ref = likeness + costume ONLY, and SAY it: "Picture 1 is a three-panel sheet of the
+    same person (headshot, 3/4 front, 3/4 back) — use it only for face, hair, costume; do NOT reproduce
+    the sheet, its panels, layout or background; draw exactly ONE figure." Without that sentence the
+    model echoes the extra panels as a second/ghost figure.'
+  - 'Keep the whole sheet as the reference (do not crop to the head) and repeat the defining features
+    in the words (hair, scrubs, hoodie, age).'
+  - 'Spend tokens on the prompt: long beats short here. Name the shot type (CU / POV / over-the-shoulder /
+    medium close), the posture (standing, bending), and what is NOT in frame (no couch, no counter,
+    no room) — otherwise it puts her on the nearest furniture or invents a counter.'
+  - 'Say what a prop literally is: a thick stack of paper mailing envelopes held by a rubber band, the
+    top one stamped BILL DUE in black block capitals — the word bills gets loose sheets.'
+  - 'Do NOT pass location plates into tight shots (CU / POV / inserts / medium close): the plate is a
+    composition template — the model rebuilds the room from it, invents furniture, or moves the
+    camera. Plates only for the wide that establishes the space; every other angle is text.'
+caps:
+  max_refs: 10
+forbid_terms: []
+pose_guidance:
+- State the posture and the part of her that is in frame (hands only, back to camera, face three-quarter).
+- If the camera is a POV, say whose eyes it is and that it looks down/up.
+scale_guidance:
+- Anchor people and props to each other in words (stack fills the centre of the frame).
+pitfalls:
+- 3-panel character sheets echo extra figures unless the prompt forbids the layout and asks for one figure.
+- Wide interior plates in a tight-shot prompt rebuild the room and invent furniture (a counter appeared).
+- A look-down without the word standing sits her on the couch; the couch is five feet away, out of frame.
+- Legible text is unreliable — short caps stamps (BILL DUE) work; check with vision.
+- No readable text or trademarks otherwise.
+recipes:
+- still-edit
+status: canon
+source: JAY 2027-01-02 (sc010 first-frame session); media-ladder
+version: 0.1.0

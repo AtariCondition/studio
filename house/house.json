@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "id": "house",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "title": "Studio house rules, model profiles and prompt recipes",
   "description": "Baked-in best-practice assumptions shared by every production: default production flow (QM template), back-end agent/worker rules, model-specific prompt tuning and recipes. Copied into each project's truthbook/_house at tb init so a project is self-contained and reproducible. Vision rules (house.vision.*) record the director's statements of intent/purpose \u2014 the company culture a new agent can learn without guessing the mindset.",
   "updated": "2026-12-31"
