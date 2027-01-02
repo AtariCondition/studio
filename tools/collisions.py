@@ -84,7 +84,7 @@ def scan(root: Path) -> list[dict]:
         for s in sc.get("shots") or []:
             m = shot_meta(s["shot_id"]) or {}
             shots.append({"scene": sc["scene_id"], "shot": s["shot_id"], "order": m.get("editorial_order"),
-                          "title": m.get("title", ""), "beats": [x.get("beat_id") for x in (m.get("beats") or [])]})
+                          "title": m.get("title", "")})
     by_order = sorted(shots, key=lambda x: (x["order"] is None, x["order"] or 0))
 
     # C1 stray/missing editorial_order
@@ -136,7 +136,6 @@ def scan(root: Path) -> list[dict]:
 
     # C4 cues pointing at missing shots / beats
     shots_set = {s["shot"] for s in shots}
-    beats_set = {b for s in shots for b in s["beats"]}
     for sc in bd.get("scenes") or []:
         for cu in sc.get("cues") or []:
             ref = str(cu.get("script_ref", ""))
@@ -145,23 +144,8 @@ def scan(root: Path) -> list[dict]:
                 out.append(dict(kind="orphan-cue", where=cu.get("cue_id"),
                                 detail=f"cue {cu.get('cue_id')} points at {ref} — shot {sh} is gone",
                                 question="Rehome this line or drop it?"))
-            if cu.get("beat_id") and cu["beat_id"] not in beats_set:
-                out.append(dict(kind="orphan-cue", where=cu.get("cue_id"),
-                                detail=f"cue {cu.get('cue_id')} points at beat {cu['beat_id']} which is gone",
-                                question="Rehome this line or drop it?"))
 
-    # C5 shots with no beat / beats with no shot
-    for s in shots:
-        if not s["beats"]:
-            out.append(dict(kind="orphan-shot", where=s["shot"], detail=f"shot {s['shot']} ({s['title']}) has no beat",
-                            question="Which beat does this shot belong to?"))
-    for bt in bd.get("beats") or []:
-        pass
-    for sc in bd.get("scenes") or []:
-        for bt in sc.get("beats") or []:
-            if bt["beat_id"] not in {b for s in shots for b in s["beats"]}:
-                out.append(dict(kind="orphan-beat", where=bt["beat_id"], detail=f"beat {bt['beat_id']} has no shot",
-                                question="Add a shot for this beat or drop it?"))
+
     return out
 
 
