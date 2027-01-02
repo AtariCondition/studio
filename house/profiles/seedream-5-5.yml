@@ -20,6 +20,11 @@ prompt_style:
     same person (headshot, 3/4 front, 3/4 back) — use it only for face, hair, costume; do NOT reproduce
     the sheet, its panels, layout or background; draw exactly ONE figure." Without that sentence the
     model echoes the extra panels as a second/ghost figure.'
+  - 'MIRRORED TEXT FIX (PIL): if a frame had to be mirrored (e.g. wrong steering-wheel side),
+    fix text BEFORE the flip on the un-mirrored frame where the lettering reads correctly: do NOT
+    blur (it reads as censorship) — PATCH the text block with paper texture sampled from a blank
+    area of the same surface, brightness-matched to the surrounding ring (plane fit), feathered
+    at the edges, then mirror the patched frame. Saved as house tip 2027-01-02 (sh0023).'
   - 'EXPLAIN the sheet to the model: "the LEFT panel is the close-up headshot — use it for face and hair; the
     middle and right panels are the outfit front and back (heads blanked out) — use them for the costume".
     Head-blanked body panels are deliberate: one face per sheet, two faces for a two-hander — never say
