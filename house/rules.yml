@@ -211,3 +211,20 @@ rules:
     type: guidance
   status: canon
   source: JAY 2027-01-01
+- id: house.craft.story-and-scene-beats
+  statement: 'Three different records, never two homes for one idea. STORY BEAT: what happens, writing
+    phase, no camera ("mom comes home to a messy house"; "she tries to buckle him into the booster —
+    he is noncompliant"; "pulled over, cop writes her a ticket"). SCENE BEAT: the actions inside a
+    shot — what the actors do AND what the camera does (the camera counts as a character; a punch-in,
+    a pan, a handheld jolt is a scene beat). SHOT: the camera unit (title, brief, camera, audio,
+    cast/props/locations, editorial order) — the single home for "what this looks like". Never
+    duplicate a shot description into a beat record.'
+  rationale: 'Jay 2027-01-02: shot briefs and bt notes both held the scene description and drifted
+    apart (stale v001 numbers, stale wording). Film theory: the camera is a character, so its moves
+    are scene beats.'
+  scope:
+    kind: studio
+  enforcement:
+    type: guidance
+  status: canon
+  source: JAY 2027-01-02
