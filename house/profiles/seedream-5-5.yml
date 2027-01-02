@@ -20,6 +20,10 @@ prompt_style:
     same person (headshot, 3/4 front, 3/4 back) — use it only for face, hair, costume; do NOT reproduce
     the sheet, its panels, layout or background; draw exactly ONE figure." Without that sentence the
     model echoes the extra panels as a second/ghost figure.'
+  - 'EXPLAIN the sheet to the model: "the LEFT panel is the close-up headshot — use it for face and hair; the
+    middle and right panels are the outfit front and back (heads blanked out) — use them for the costume".
+    Head-blanked body panels are deliberate: one face per sheet, two faces for a two-hander — never say
+    "eight faces".'
   - 'Keep the whole sheet as the reference (do not crop to the head) and repeat the defining features
     in the words (hair, scrubs, hoodie, age).'
   - 'Spend tokens on the prompt: long beats short here. Name the shot type (CU / POV / over-the-shoulder /
